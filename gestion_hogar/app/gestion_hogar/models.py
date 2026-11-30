@@ -1,0 +1,242 @@
+"""Modelo de datos (SQLite con SQLAlchemy)."""
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    event,
+    select,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+
+Monto = Numeric(14, 2)
+
+TIPOS_CUENTA = ["servicio", "impuesto", "alquiler", "expensas", "tarjeta", "otro"]
+FUENTES = ["manual", "mail", "portal"]
+INDICES = ["ICL", "IPC", "FIJO"]
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Usuario(Base):
+    __tablename__ = "usuario"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # id de usuario de HA
+    nombre: Mapped[str] = mapped_column(String(120))
+    notify_service: Mapped[str] = mapped_column(String(120), default="")
+
+
+class Propiedad(Base):
+    __tablename__ = "propiedad"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120), unique=True)
+    notas: Mapped[str] = mapped_column(Text, default="")
+
+
+class Reparto(Base):
+    """Quién participa de un gasto y en qué porcentaje."""
+
+    __tablename__ = "reparto"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    partes: Mapped[list[RepartoParte]] = relationship(
+        back_populates="reparto", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+    def porcentaje_de(self, usuario_id: str) -> Decimal:
+        for p in self.partes:
+            if p.usuario_id == usuario_id:
+                return Decimal(p.porcentaje)
+        return Decimal(0)
+
+    def incluye(self, usuario_id: str) -> bool:
+        return any(p.usuario_id == usuario_id for p in self.partes)
+
+
+class RepartoParte(Base):
+    __tablename__ = "reparto_parte"
+    reparto_id: Mapped[int] = mapped_column(ForeignKey("reparto.id"), primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    porcentaje: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    reparto: Mapped[Reparto] = relationship(back_populates="partes")
+    usuario: Mapped[Usuario] = relationship(lazy="selectin")
+
+
+class Cuenta(Base):
+    """Una cuenta de un proveedor: un servicio, un impuesto, un alquiler, una tarjeta…"""
+
+    __tablename__ = "cuenta"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    proveedor: Mapped[str] = mapped_column(String(120))
+    tipo: Mapped[str] = mapped_column(String(20), default="servicio")
+    propiedad_id: Mapped[int | None] = mapped_column(ForeignKey("propiedad.id"), nullable=True)
+    numero: Mapped[str] = mapped_column(String(60), default="")
+    alias: Mapped[str] = mapped_column(String(120), default="")
+    reparto_id: Mapped[int] = mapped_column(ForeignKey("reparto.id"))
+    fuente: Mapped[str] = mapped_column(String(20), default="manual")
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    propiedad: Mapped[Propiedad | None] = relationship(lazy="selectin")
+    reparto: Mapped[Reparto] = relationship(lazy="selectin")
+
+    @property
+    def nombre(self) -> str:
+        partes = [self.proveedor]
+        if self.propiedad:
+            partes.append(self.propiedad.nombre)
+        if self.alias:
+            partes.append(self.alias)
+        return " · ".join(partes)
+
+
+class Factura(Base):
+    """Algo a pagar con vencimiento: factura, cuota, expensa, alquiler del mes."""
+
+    __tablename__ = "factura"
+    __table_args__ = (UniqueConstraint("id_origen", name="uq_factura_origen"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cuenta_id: Mapped[int] = mapped_column(ForeignKey("cuenta.id"))
+    periodo: Mapped[str] = mapped_column(String(7))  # AAAA-MM
+    vencimiento: Mapped[date] = mapped_column(Date)
+    monto: Mapped[Decimal] = mapped_column(Monto)
+    vencimiento_2: Mapped[date | None] = mapped_column(Date, nullable=True)
+    monto_2: Mapped[Decimal | None] = mapped_column(Monto, nullable=True)
+    archivo: Mapped[str] = mapped_column(String(255), default="")
+    origen: Mapped[str] = mapped_column(String(20), default="manual")
+    id_origen: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    notas: Mapped[str] = mapped_column(Text, default="")
+    creada: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+    cuenta: Mapped[Cuenta] = relationship(lazy="selectin")
+    pagos: Mapped[list[Pago]] = relationship(
+        back_populates="factura", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+    @property
+    def pagado(self) -> Decimal:
+        return sum((Decimal(p.monto) for p in self.pagos), Decimal(0))
+
+    @property
+    def pagada(self) -> bool:
+        return bool(self.pagos) and self.pagado >= Decimal(self.monto)
+
+    def estado(self, hoy: date) -> str:
+        if self.pagada:
+            return "pagada"
+        if self.vencimiento < hoy and (self.vencimiento_2 is None or self.vencimiento_2 < hoy):
+            return "vencida"
+        return "pendiente"
+
+    def monto_vigente(self, hoy: date) -> Decimal:
+        """Monto a pagar hoy: si pasó el 1.º vencimiento y hay 2.º, el del 2.º."""
+        if self.vencimiento_2 and self.monto_2 is not None and hoy > self.vencimiento:
+            return Decimal(self.monto_2)
+        return Decimal(self.monto)
+
+    def proximo_vencimiento(self, hoy: date) -> date:
+        if self.vencimiento_2 and hoy > self.vencimiento:
+            return self.vencimiento_2
+        return self.vencimiento
+
+
+class Pago(Base):
+    __tablename__ = "pago"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    factura_id: Mapped[int] = mapped_column(ForeignKey("factura.id"))
+    fecha: Mapped[date] = mapped_column(Date)
+    monto: Mapped[Decimal] = mapped_column(Monto)
+    medio: Mapped[str] = mapped_column(String(60), default="")
+    comprobante: Mapped[str] = mapped_column(String(255), default="")
+    usuario_id: Mapped[str | None] = mapped_column(ForeignKey("usuario.id"), nullable=True)
+    factura: Mapped[Factura] = relationship(back_populates="pagos")
+
+
+class GastoFijo(Base):
+    """Gasto que se repite todos los meses con el mismo monto (expensas fijas, cochera, cuotas)."""
+
+    __tablename__ = "gasto_fijo"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cuenta_id: Mapped[int] = mapped_column(ForeignKey("cuenta.id"))
+    monto: Mapped[Decimal] = mapped_column(Monto)
+    dia_vencimiento: Mapped[int] = mapped_column(default=10)
+    desde: Mapped[date] = mapped_column(Date)
+    hasta: Mapped[date | None] = mapped_column(Date, nullable=True)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    cuenta: Mapped[Cuenta] = relationship(lazy="selectin")
+
+
+class Contrato(Base):
+    """Contrato de alquiler con actualización por índice."""
+
+    __tablename__ = "contrato"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cuenta_id: Mapped[int] = mapped_column(ForeignKey("cuenta.id"))
+    fecha_inicio: Mapped[date] = mapped_column(Date)
+    duracion_meses: Mapped[int] = mapped_column(default=36)
+    monto_inicial: Mapped[Decimal] = mapped_column(Monto)
+    indice: Mapped[str] = mapped_column(String(10), default="ICL")
+    meses_actualizacion: Mapped[int] = mapped_column(default=12)
+    # IPC: cuántos meses antes del mes de actualización termina el período que se mide
+    rezago_ipc: Mapped[int] = mapped_column(default=1)
+    dia_vencimiento: Mapped[int] = mapped_column(default=10)
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    cuenta: Mapped[Cuenta] = relationship(lazy="selectin")
+
+
+class IndiceValor(Base):
+    __tablename__ = "indice_valor"
+    indice: Mapped[str] = mapped_column(String(10), primary_key=True)
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    valor: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+
+
+class AvisoEnviado(Base):
+    __tablename__ = "aviso_enviado"
+    factura_id: Mapped[int] = mapped_column(ForeignKey("factura.id"), primary_key=True)
+    clave: Mapped[str] = mapped_column(String(40), primary_key=True)  # ej. "5d" o "vence-hoy"
+    enviado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
+def make_session_factory(db_url: str) -> sessionmaker[Session]:
+    engine = create_engine(db_url, connect_args={"check_same_thread": False})
+
+    if db_url.startswith("sqlite"):
+
+        @event.listens_for(engine, "connect")
+        def _fk_on(dbapi_conn, _):  # pragma: no cover - configuración de SQLite
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.close()
+
+    Base.metadata.create_all(engine)
+    return sessionmaker(engine, expire_on_commit=False)
+
+
+def facturas_visibles(usuario_id: str):
+    """Select de facturas cuyo reparto incluye al usuario."""
+    return (
+        select(Factura)
+        .join(Cuenta, Factura.cuenta_id == Cuenta.id)
+        .join(RepartoParte, RepartoParte.reparto_id == Cuenta.reparto_id)
+        .where(RepartoParte.usuario_id == usuario_id)
+    )
+
+
+def cuentas_visibles(usuario_id: str):
+    return (
+        select(Cuenta)
+        .join(RepartoParte, RepartoParte.reparto_id == Cuenta.reparto_id)
+        .where(RepartoParte.usuario_id == usuario_id)
+    )

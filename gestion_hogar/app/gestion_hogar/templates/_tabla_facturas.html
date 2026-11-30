@@ -1,0 +1,24 @@
+<div class="tabla">
+<table>
+  <thead><tr>
+    <th>Vence</th><th>Cuenta</th><th class="ocultar-movil">Período</th>
+    <th class="num">Monto</th><th class="num ocultar-movil">Mi parte</th><th>Estado</th>
+  </tr></thead>
+  <tbody>
+  {% for f in facturas %}
+    {% set est = f.estado(hoy) %}
+    <tr>
+      <td>{{ f.proximo_vencimiento(hoy)|fecha }}</td>
+      <td><a href="{{ base }}/facturas/{{ f.id }}">{{ f.cuenta.nombre }}</a>
+        {% if f.archivo %}<span class="muted" title="Tiene factura adjunta">📎</span>{% endif %}</td>
+      <td class="ocultar-movil">{{ f.periodo }}</td>
+      <td class="num">{{ f.monto_vigente(hoy)|monto }}</td>
+      <td class="num ocultar-movil">{{ (f.monto_vigente(hoy) * f.cuenta.reparto.porcentaje_de(user.id) / 100)|monto }}</td>
+      <td><span class="estado {{ est }}">{{ est }}</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">Nada para mostrar.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

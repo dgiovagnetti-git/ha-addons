@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Editar' if cuenta else 'Nueva' }} cuenta{% endblock %}
+{% block contenido %}
+<h1>{{ cuenta.nombre if cuenta else 'Nueva cuenta' }}</h1>
+<form class="grid" method="post" action="{{ base }}/cuentas">
+  {% if cuenta %}<input type="hidden" name="id" value="{{ cuenta.id }}">{% endif %}
+  <label>Proveedor <input name="proveedor" required list="proveedores" value="{{ cuenta.proveedor if cuenta else '' }}"></label>
+  <datalist id="proveedores">
+    {% for p in ['Ecogas', 'EPEC', 'Aguas Cordobesas', 'Municipalidad de Córdoba', 'Rentas Córdoba', 'Alquiler', 'Expensas'] %}<option value="{{ p }}">{% endfor %}
+  </datalist>
+  <label>Tipo <select name="tipo">{% for t in tipos %}<option {{ 'selected' if cuenta and cuenta.tipo == t }}>{{ t }}</option>{% endfor %}</select></label>
+  <label>Propiedad
+    <select name="propiedad_id"><option value="">—</option>
+      {% for p in propiedades %}<option value="{{ p.id }}" {{ 'selected' if cuenta and cuenta.propiedad_id == p.id }}>{{ p.nombre }}</option>{% endfor %}
+    </select></label>
+  <label>N.º de cuenta / contrato <input name="numero" value="{{ cuenta.numero if cuenta else '' }}"></label>
+  <label>Alias <input name="alias" placeholder="ej. depto" value="{{ cuenta.alias if cuenta else '' }}"></label>
+  <label>Reparto
+    <select name="reparto_id" required>
+      {% for r in repartos %}<option value="{{ r.id }}" {{ 'selected' if cuenta and cuenta.reparto_id == r.id }}>{{ r.nombre }}</option>{% endfor %}
+    </select></label>
+  <label>Fuente <select name="fuente">{% for f in fuentes %}<option {{ 'selected' if cuenta and cuenta.fuente == f }}>{{ f }}</option>{% endfor %}</select></label>
+  {% if cuenta %}<label>Activa <input type="checkbox" name="activa" value="1" {{ 'checked' if cuenta.activa }}></label>{% endif %}
+  <div class="full"><button>Guardar</button></div>
+</form>
+{% if cuenta %}<div class="acciones"><a class="boton secundario" href="{{ base }}/facturas/nueva?cuenta={{ cuenta.id }}">Cargar factura de esta cuenta</a></div>{% endif %}
+{% endblock %}

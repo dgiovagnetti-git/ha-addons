@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titulo %}Mi perfil{% endblock %}
+{% block contenido %}
+<h1>Mi perfil</h1>
+<form class="grid" method="post" action="{{ base }}/perfil">
+  <label class="full">Mi servicio de notificación
+    <input name="notify_service" value="{{ user.notify_service }}" placeholder="{{ notify_defecto or 'notify.mobile_app_mi_celular' }}"></label>
+  <p class="full muted">Si lo dejás vacío se usa el de la configuración del add-on ({{ notify_defecto or 'ninguno' }}).
+  Los avisos de un gasto compartido les llegan a todas las personas del reparto.</p>
+  <div class="full"><button>Guardar</button></div>
+</form>
+
+<h2>Tareas</h2>
+<p class="muted">Todos los días la app genera los gastos fijos y alquileres del mes, baja el ICL y el IPC y manda los avisos.</p>
+<form method="post" action="{{ base }}/tareas" class="acciones"><button class="secundario">Correr ahora</button></form>
+{% if resultado %}<pre class="aviso">{{ resultado }}</pre>{% endif %}
+{% endblock %}

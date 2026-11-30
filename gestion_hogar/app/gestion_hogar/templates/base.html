@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Hogar{% endblock %} · Gestión del Hogar</title>
+  <link rel="stylesheet" href="{{ base }}/static/style.css">
+</head>
+<body>
+<nav>
+  {% set ruta = request.url.path %}
+  <a href="{{ base }}/" class="{{ 'activo' if ruta.endswith('/') and ruta|length <= 1 }}">Inicio</a>
+  <a href="{{ base }}/facturas" class="{{ 'activo' if '/facturas' in ruta }}">Facturas</a>
+  <a href="{{ base }}/cuentas" class="{{ 'activo' if '/cuentas' in ruta }}">Cuentas</a>
+  <a href="{{ base }}/fijos" class="{{ 'activo' if '/fijos' in ruta }}">Gastos fijos</a>
+  <a href="{{ base }}/alquileres" class="{{ 'activo' if '/alquileres' in ruta }}">Alquileres</a>
+  <a href="{{ base }}/propiedades" class="{{ 'activo' if '/propiedades' in ruta }}">Propiedades</a>
+  <a href="{{ base }}/repartos" class="{{ 'activo' if '/repartos' in ruta }}">Repartos</a>
+  <a href="{{ base }}/importar" class="{{ 'activo' if '/importar' in ruta }}">Importar</a>
+  <a href="{{ base }}/perfil" class="usuario">{{ user.nombre }}</a>
+</nav>
+<main>
+{% block contenido %}{% endblock %}
+</main>
+</body>
+</html>

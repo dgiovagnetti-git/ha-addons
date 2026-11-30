@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Editar' if factura else 'Cargar' }} factura{% endblock %}
+{% block contenido %}
+<h1>{{ 'Editar' if factura else 'Cargar' }} factura</h1>
+{% if not cuentas %}
+<p class="aviso">Primero creá una <a href="{{ base }}/cuentas/nueva">cuenta</a> (por ejemplo, "EPEC · Casa").</p>
+{% else %}
+{% include "_factura_campos.html" %}
+{% endif %}
+{% endblock %}

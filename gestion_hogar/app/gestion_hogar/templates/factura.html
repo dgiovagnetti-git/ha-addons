@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block titulo %}{{ factura.cuenta.proveedor }} {{ factura.periodo }}{% endblock %}
+{% block contenido %}
+{% set est = factura.estado(hoy) %}
+<h1>{{ factura.cuenta.nombre }} · {{ factura.periodo }} <span class="estado {{ est }}">{{ est }}</span></h1>
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Vence</div><div class="num">{{ factura.vencimiento|fecha }}</div></div>
+  <div class="tarjeta"><div class="lbl">Monto</div><div class="num">{{ factura.monto|monto }}</div></div>
+  {% if factura.vencimiento_2 %}
+  <div class="tarjeta"><div class="lbl">2.º vencimiento {{ factura.vencimiento_2|fecha }}</div><div class="num">{{ factura.monto_2|monto }}</div></div>
+  {% endif %}
+  <div class="tarjeta"><div class="lbl">Mi parte ({{ factura.cuenta.reparto.nombre }})</div>
+    <div class="num">{{ (factura.monto_vigente(hoy) * factura.cuenta.reparto.porcentaje_de(user.id) / 100)|monto }}</div></div>
+</div>
+{% if factura.cuenta.numero %}<p class="muted">Cuenta n.º {{ factura.cuenta.numero }}</p>{% endif %}
+{% if factura.notas %}<p class="muted">{{ factura.notas }}</p>{% endif %}
+{% if factura.archivo %}<p><a class="boton secundario" href="{{ base }}/archivos/factura/{{ factura.id }}">Ver factura adjunta</a></p>{% endif %}
+
+<h2>Pagos</h2>
+<div class="tabla"><table>
+  <thead><tr><th>Fecha</th><th class="num">Monto</th><th>Medio</th><th>Comprobante</th><th></th></tr></thead>
+  <tbody>
+  {% for p in factura.pagos %}
+  <tr>
+    <td>{{ p.fecha|fecha }}</td><td class="num">{{ p.monto|monto }}</td><td>{{ p.medio }}</td>
+    <td>{% if p.comprobante %}<a href="{{ base }}/archivos/pago/{{ p.id }}">ver</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td><form class="inline" method="post" action="{{ base }}/pagos/{{ p.id }}/borrar"><button class="peligro">Borrar</button></form></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">Sin pagos registrados.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if not factura.pagada %}
+<h2>Registrar pago</h2>
+<form class="grid" method="post" action="{{ base }}/facturas/{{ factura.id }}/pagar" enctype="multipart/form-data">
+  <label>Fecha <input type="date" name="fecha" required value="{{ hoy.isoformat() }}"></label>
+  <label>Monto <input name="monto" inputmode="decimal" required value="{{ factura.monto_vigente(hoy) - factura.pagado }}"></label>
+  <label>Medio <input name="medio" placeholder="Mercado Pago, homebanking…"></label>
+  <label>Comprobante (PDF o foto) <input type="file" name="comprobante" accept=".pdf,image/*"></label>
+  <div class="full"><button>Registrar pago</button></div>
+</form>
+{% endif %}
+
+<h2>Editar</h2>
+{% include "_factura_campos.html" %}
+<form method="post" action="{{ base }}/facturas/{{ factura.id }}/borrar" class="acciones"
+      onsubmit="return confirm('¿Borrar esta factura y sus pagos?')">
+  <button class="peligro">Borrar factura</button>
+</form>
+{% endblock %}

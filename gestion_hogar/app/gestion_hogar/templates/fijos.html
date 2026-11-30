@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titulo %}Gastos fijos{% endblock %}
+{% block contenido %}
+<h1>Gastos fijos</h1>
+<p class="muted">Se repiten todos los meses con el mismo monto. La app crea la factura del mes actual y del siguiente.</p>
+<div class="tabla"><table>
+  <thead><tr><th>Cuenta</th><th class="num">Monto</th><th>Vence el día</th><th class="ocultar-movil">Desde</th><th class="ocultar-movil">Hasta</th><th></th></tr></thead>
+  <tbody>
+  {% for g in fijos %}
+  <tr class="{{ '' if g.activo else 'muted' }}">
+    <td>{{ g.cuenta.nombre }}</td><td class="num">{{ g.monto|monto }}</td><td>{{ g.dia_vencimiento }}</td>
+    <td class="ocultar-movil">{{ g.desde|fecha }}</td><td class="ocultar-movil">{{ g.hasta|fecha if g.hasta else '—' }}</td>
+    <td>{% if g.activo %}<form class="inline" method="post" action="{{ base }}/fijos/{{ g.id }}/baja"><button class="peligro">Dar de baja</button></form>{% else %}baja{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Todavía no hay gastos fijos.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>Nuevo gasto fijo</h2>
+<form class="grid" method="post" action="{{ base }}/fijos">
+  <label class="full">Cuenta
+    <select name="cuenta_id" required>{% for c in cuentas %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label>
+  <label>Monto <input name="monto" inputmode="decimal" required></label>
+  <label>Vence el día <input type="number" name="dia_vencimiento" min="1" max="31" value="10"></label>
+  <label>Desde <input type="date" name="desde" required value="{{ hoy.replace(day=1).isoformat() }}"></label>
+  <label>Hasta (opcional) <input type="date" name="hasta"></label>
+  <div class="full"><button>Agregar</button></div>
+</form>
+{% endblock %}

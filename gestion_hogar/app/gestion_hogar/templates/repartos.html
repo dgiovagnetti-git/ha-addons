@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Repartos{% endblock %}
+{% block contenido %}
+<h1>Repartos</h1>
+<p class="muted">Un reparto dice quién comparte un gasto y en qué porcentaje. Cada persona ve solo las cuentas de los repartos en los que participa.</p>
+<div class="tabla"><table>
+  <thead><tr><th>Nombre</th><th>Partes</th></tr></thead>
+  <tbody>
+  {% for r in repartos %}
+  <tr><td>{{ r.nombre }}</td><td>{% for p in r.partes %}{{ p.usuario.nombre }} {{ p.porcentaje|int }}%{{ ', ' if not loop.last }}{% endfor %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>Nuevo reparto</h2>
+{% if usuarios|length < 2 %}
+<p class="aviso">Para compartir gastos, la otra persona tiene que entrar al menos una vez a la app con su usuario de Home Assistant.</p>
+{% endif %}
+<form class="grid" method="post" action="{{ base }}/repartos">
+  <label class="full">Nombre <input name="nombre" required placeholder="Casa 50/50"></label>
+  {% for u in usuarios %}
+  <label>{{ u.nombre }} (%) <input name="pct_{{ u.id }}" inputmode="decimal" placeholder="0"></label>
+  {% endfor %}
+  <div class="full"><button>Crear</button></div>
+</form>
+{% endblock %}

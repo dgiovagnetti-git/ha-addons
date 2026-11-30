@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}Importar Excel{% endblock %}
+{% block contenido %}
+<h1>Importar del Excel</h1>
+{% if not columnas %}
+<p class="muted">Lee una hoja con una fila por mes (Enero a Diciembre) y una columna por concepto. Cada monto se carga como factura pagada. Si importás dos veces, no duplica.</p>
+<form class="grid" method="post" action="{{ base }}/importar" enctype="multipart/form-data">
+  <label class="full">Archivo (.xlsx) <input type="file" name="archivo" accept=".xlsx" required></label>
+  <label>Hoja <input name="hoja" value="Gastos"></label>
+  <label>Año <input type="number" name="anio" value="{{ hoy.year }}"></label>
+  <div class="full"><button>Ver qué columnas encuentra</button></div>
+</form>
+{% else %}
+<p>Encontré {{ columnas|length }} columnas en la hoja "{{ hoja }}" ({{ anio }}). Elegí a qué cuenta va cada una.</p>
+<form method="post" action="{{ base }}/importar/confirmar">
+  <input type="hidden" name="token" value="{{ token }}">
+  <input type="hidden" name="hoja" value="{{ hoja }}">
+  <input type="hidden" name="anio" value="{{ anio }}">
+  <div class="tabla"><table>
+    <thead><tr><th>Columna</th><th class="num">Meses</th><th class="num">Total</th><th>Destino</th></tr></thead>
+    <tbody>
+    {% for col in columnas %}
+    <tr>
+      <td>{{ col.nombre }}</td><td class="num">{{ col.montos|length }}</td><td class="num">{{ col.total|monto }}</td>
+      <td><select name="col_{{ loop.index0 }}">
+        <option value="nueva">Crear cuenta "{{ col.nombre }}" ({{ adivinar(col.nombre) }})</option>
+        <option value="ignorar">No importar</option>
+        {% for c in cuentas %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+      </select></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="acciones">
+    <label>Reparto para las cuentas nuevas
+      <select name="reparto_id">{% for r in repartos %}<option value="{{ r.id }}">{{ r.nombre }}</option>{% endfor %}</select></label>
+    <button>Importar</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

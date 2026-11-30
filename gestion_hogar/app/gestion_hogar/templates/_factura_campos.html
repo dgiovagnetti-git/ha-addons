@@ -1,0 +1,17 @@
+<form class="grid" method="post" action="{{ base }}/facturas" enctype="multipart/form-data">
+  {% if factura %}<input type="hidden" name="id" value="{{ factura.id }}">{% endif %}
+  <label class="full">Cuenta
+    <select name="cuenta_id" required>
+      {% for c in cuentas %}
+      <option value="{{ c.id }}" {{ 'selected' if (factura and factura.cuenta_id == c.id) or cuenta_sel == c.id }}>{{ c.nombre }}</option>
+      {% endfor %}
+    </select></label>
+  <label>Período <input type="month" name="periodo" required value="{{ factura.periodo if factura else periodo }}"></label>
+  <label>Vencimiento <input type="date" name="vencimiento" required value="{{ factura.vencimiento.isoformat() if factura else '' }}"></label>
+  <label>Monto <input name="monto" inputmode="decimal" required placeholder="12.345,67" value="{{ factura.monto if factura else '' }}"></label>
+  <label>2.º vencimiento (opcional) <input type="date" name="vencimiento_2" value="{{ factura.vencimiento_2.isoformat() if factura and factura.vencimiento_2 else '' }}"></label>
+  <label>Monto al 2.º vencimiento <input name="monto_2" inputmode="decimal" value="{{ factura.monto_2 if factura and factura.monto_2 is not none else '' }}"></label>
+  <label>Factura o cupón (PDF o foto) <input type="file" name="archivo" accept=".pdf,image/*"></label>
+  <label class="full">Notas <textarea name="notas" rows="2">{{ factura.notas if factura else '' }}</textarea></label>
+  <div class="full"><button>Guardar</button></div>
+</form>

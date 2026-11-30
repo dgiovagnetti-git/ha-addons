@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titulo %}Propiedades{% endblock %}
+{% block contenido %}
+<h1>Propiedades</h1>
+<div class="tabla"><table>
+  <thead><tr><th>Nombre</th><th>Notas</th><th></th></tr></thead>
+  <tbody>
+  {% for p in propiedades %}
+  <tr>
+    <td><form id="prop{{ p.id }}" method="post" action="{{ base }}/propiedades"><input type="hidden" name="id" value="{{ p.id }}"></form>
+      <input form="prop{{ p.id }}" name="nombre" value="{{ p.nombre }}" required></td>
+    <td><input form="prop{{ p.id }}" name="notas" value="{{ p.notas }}"></td>
+    <td><button form="prop{{ p.id }}" class="secundario">Guardar</button></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">Todavía no hay propiedades.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>Nueva propiedad</h2>
+<form class="grid" method="post" action="{{ base }}/propiedades">
+  <label>Nombre <input name="nombre" required placeholder="Casa"></label>
+  <label>Notas <input name="notas"></label>
+  <div class="full"><button>Agregar</button></div>
+</form>
+{% endblock %}

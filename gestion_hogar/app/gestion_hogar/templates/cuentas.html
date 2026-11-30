@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Cuentas{% endblock %}
+{% block contenido %}
+<h1>Cuentas</h1>
+<p class="muted">Cada servicio, impuesto, alquiler o tarjeta que se paga. El reparto define quién lo ve y cuánto le toca.</p>
+<div class="tabla"><table>
+  <thead><tr><th>Proveedor</th><th>Propiedad</th><th class="ocultar-movil">Tipo</th><th class="ocultar-movil">N.º</th><th>Reparto</th><th class="ocultar-movil">Fuente</th></tr></thead>
+  <tbody>
+  {% for c in cuentas %}
+  <tr class="{{ '' if c.activa else 'muted' }}">
+    <td><a href="{{ base }}/cuentas/{{ c.id }}">{{ c.proveedor }}</a>{% if c.alias %} <span class="muted">({{ c.alias }})</span>{% endif %}{% if not c.activa %} · baja{% endif %}</td>
+    <td>{{ c.propiedad.nombre if c.propiedad else '—' }}</td>
+    <td class="ocultar-movil">{{ c.tipo }}</td>
+    <td class="ocultar-movil">{{ c.numero or '—' }}</td>
+    <td>{{ c.reparto.nombre }}</td>
+    <td class="ocultar-movil">{{ c.fuente }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Todavía no hay cuentas.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="acciones"><a class="boton" href="{{ base }}/cuentas/nueva">Nueva cuenta</a></div>
+{% endblock %}

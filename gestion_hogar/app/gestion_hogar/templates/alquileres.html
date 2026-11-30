@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Alquileres{% endblock %}
+{% block contenido %}
+<h1>Contratos de alquiler</h1>
+<div class="tabla"><table>
+  <thead><tr><th>Cuenta</th><th>Inicio</th><th>Índice</th><th>Actualiza cada</th><th class="num">Monto inicial</th></tr></thead>
+  <tbody>
+  {% for c in contratos %}
+  <tr class="{{ '' if c.activo else 'muted' }}">
+    <td><a href="{{ base }}/alquileres/{{ c.id }}">{{ c.cuenta.nombre }}</a>{% if not c.activo %} · baja{% endif %}</td>
+    <td>{{ c.fecha_inicio|fecha }}</td><td>{{ c.indice }}</td><td>{{ c.meses_actualizacion }} meses</td>
+    <td class="num">{{ c.monto_inicial|monto }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">Todavía no hay contratos.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2>Nuevo contrato</h2>
+{% if not cuentas %}
+<p class="aviso">Primero creá una <a href="{{ base }}/cuentas/nueva">cuenta</a> de tipo "alquiler".</p>
+{% else %}
+<form class="grid" method="post" action="{{ base }}/alquileres">
+  <label class="full">Cuenta de alquiler
+    <select name="cuenta_id" required>{% for c in cuentas %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label>
+  <label>Fecha de inicio <input type="date" name="fecha_inicio" required></label>
+  <label>Duración (meses) <input type="number" name="duracion_meses" min="1" value="36"></label>
+  <label>Monto inicial <input name="monto_inicial" inputmode="decimal" required></label>
+  <label>Índice <select name="indice">{% for i in indices %}<option>{{ i }}</option>{% endfor %}</select></label>
+  <label>Actualiza cada (meses) <input type="number" name="meses_actualizacion" min="1" value="12"></label>
+  <label>Rezago del IPC (meses) <input type="number" name="rezago_ipc" min="0" value="1"
+    title="Con 1, un aumento en marzo usa la inflación hasta febrero"></label>
+  <label>Vence el día <input type="number" name="dia_vencimiento" min="1" max="31" value="10"></label>
+  <div class="full"><button>Crear</button></div>
+</form>
+{% endif %}
+{% endblock %}

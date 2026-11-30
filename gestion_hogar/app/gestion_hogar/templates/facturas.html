@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Facturas {{ mes }}{% endblock %}
+{% block contenido %}
+<h1>Facturas de {{ mes }}</h1>
+<form class="filtros" method="get" action="{{ base }}/facturas">
+  <a class="boton secundario" href="{{ base }}/facturas?mes={{ mes_ant }}">←</a>
+  <label>Mes <input type="month" name="mes" value="{{ mes }}"></label>
+  <a class="boton secundario" href="{{ base }}/facturas?mes={{ mes_sig }}">→</a>
+  <label>Propiedad
+    <select name="propiedad"><option value="">Todas</option>
+      {% for p in propiedades %}<option value="{{ p.id }}" {{ 'selected' if propiedad == p.id|string }}>{{ p.nombre }}</option>{% endfor %}
+    </select></label>
+  <label>Estado
+    <select name="estado"><option value="">Todos</option>
+      {% for e in ['pendiente', 'vencida', 'pagada'] %}<option {{ 'selected' if estado == e }}>{{ e }}</option>{% endfor %}
+    </select></label>
+  <button class="secundario">Filtrar</button>
+</form>
+{% include "_tabla_facturas.html" %}
+<p><strong>Total:</strong> {{ total|monto }} · <strong>Mi parte:</strong> {{ mi_parte|monto }}</p>
+<div class="acciones"><a class="boton" href="{{ base }}/facturas/nueva">Cargar factura</a></div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Alquiler {{ contrato.cuenta.nombre }}{% endblock %}
+{% block contenido %}
+<h1>{{ contrato.cuenta.nombre }}</h1>
+<p class="muted">Inicio {{ contrato.fecha_inicio|fecha }} · {{ contrato.duracion_meses }} meses · {{ contrato.indice }} cada {{ contrato.meses_actualizacion }} meses
+{% if ultimo_dato %} · último dato del {{ contrato.indice }}: {{ ultimo_dato|fecha }}{% endif %}</p>
+<div class="tarjetas">
+  {% if actual %}<div class="tarjeta"><div class="lbl">Monto actual (desde {{ actual.desde|fecha }})</div><div class="num">{{ actual.monto|monto }}</div></div>{% endif %}
+  {% if proximo %}<div class="tarjeta"><div class="lbl">Próximo aumento {{ proximo.desde|fecha }}{{ ' · estimado' if proximo.estimado }}</div><div class="num">{{ proximo.monto|monto }}</div></div>{% endif %}
+</div>
+{% if not ultimo_dato and contrato.indice != 'FIJO' %}
+<p class="aviso">Todavía no se bajaron los valores del {{ contrato.indice }}. Se bajan solos todos los días; podés forzarlo desde <a href="{{ base }}/perfil">Mi perfil</a>.</p>
+{% endif %}
+<h2>Tramos</h2>
+<div class="tabla"><table>
+  <thead><tr><th>#</th><th>Desde</th><th>Hasta</th><th class="num">Monto</th><th class="num">Aumento</th><th class="ocultar-movil">Cálculo</th></tr></thead>
+  <tbody>
+  {% for t in tramos %}
+  <tr>
+    <td>{{ t.numero }}</td><td>{{ t.desde|fecha }}</td><td>{{ t.hasta|fecha }}</td>
+    <td class="num">{{ t.monto|monto }}{{ ' *' if t.estimado }}</td>
+    <td class="num">{% if t.factor %}{{ '%.2f'|format((t.factor - 1) * 100) }}%{% else %}—{% endif %}</td>
+    <td class="ocultar-movil muted">{{ t.detalle }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="muted">* Estimado: el índice de esa fecha todavía no se publicó, se proyecta con la variación de los últimos meses.</p>
+{% if contrato.activo %}
+<form method="post" action="{{ base }}/alquileres/{{ contrato.id }}/baja" class="acciones"><button class="peligro">Dar de baja</button></form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<h1>Hola, {{ user.nombre }}</h1>
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Total de {{ periodo }}</div><div class="num">{{ total_mes|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Mi parte del mes</div><div class="num">{{ mi_parte|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Falta pagar este mes</div><div class="num">{{ pendiente_mes|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Vencidas sin pagar</div><div class="num">{{ vencidas|length }}</div></div>
+</div>
+
+{% if vencidas %}
+<h2>Vencidas</h2>
+{% with facturas=vencidas %}{% include "_tabla_facturas.html" %}{% endwith %}
+{% endif %}
+
+<h2>Próximos vencimientos</h2>
+{% with facturas=proximas %}{% include "_tabla_facturas.html" %}{% endwith %}
+
+<div class="acciones">
+  <a class="boton" href="{{ base }}/facturas/nueva">Cargar factura</a>
+  <a class="boton secundario" href="{{ base }}/facturas">Ver el mes</a>
+</div>
+{% endblock %}

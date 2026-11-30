@@ -1,0 +1,10 @@
+configuration:
+  notify_service:
+    name: Servicio de notificación por defecto
+    description: Se usa para los usuarios que no cargaron uno propio en "Mi perfil". Ejemplo, notify.mobile_app_mi_celular
+  dias_aviso:
+    name: Días de aviso
+    description: Cuántos días antes del vencimiento avisar (uno o más).
+  hora_tareas:
+    name: Hora de las tareas diarias
+    description: Hora (0 a 23) en que se generan los gastos del mes, se bajan los índices y se mandan los avisos.
