@@ -208,6 +208,50 @@ class AvisoEnviado(Base):
     enviado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
 
 
+# ---------- finanzas personales (cada fila es de un usuario y solo la ve él) ----------
+
+
+class ReciboSueldo(Base):
+    __tablename__ = "recibo_sueldo"
+    __table_args__ = (UniqueConstraint("usuario_id", "periodo", "tipo", name="uq_recibo_periodo"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
+    periodo: Mapped[str] = mapped_column(String(7))  # AAAA-MM
+    tipo: Mapped[str] = mapped_column(String(10), default="mensual")  # mensual | sac
+    fecha_pago: Mapped[date | None] = mapped_column(Date, nullable=True)
+    haberes: Mapped[Decimal] = mapped_column(Monto)
+    aportes: Mapped[Decimal] = mapped_column(Monto)
+    ganancias: Mapped[Decimal] = mapped_column(Monto)
+    otros_descuentos: Mapped[Decimal] = mapped_column(Monto)
+    neto: Mapped[Decimal] = mapped_column(Monto)
+    archivo: Mapped[str] = mapped_column(String(255), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+    conceptos: Mapped[list[ReciboConcepto]] = relationship(
+        back_populates="recibo", cascade="all, delete-orphan", lazy="selectin", order_by="ReciboConcepto.id"
+    )
+
+    @property
+    def fecha_referencia(self) -> date:
+        """Fecha para gráficos: la de pago, o el día 1 del mes siguiente al período."""
+        if self.fecha_pago:
+            return self.fecha_pago
+        y, m = int(self.periodo[:4]), int(self.periodo[5:7])
+        return date(y + (m == 12), m % 12 + 1, 1)
+
+
+class ReciboConcepto(Base):
+    __tablename__ = "recibo_concepto"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recibo_id: Mapped[int] = mapped_column(ForeignKey("recibo_sueldo.id"))
+    codigo: Mapped[str] = mapped_column(String(8))
+    descripcion: Mapped[str] = mapped_column(String(120))
+    clase: Mapped[str] = mapped_column(String(12))  # haber | aporte | ganancias | descuento
+    cantidad: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    base: Mapped[Decimal | None] = mapped_column(Monto, nullable=True)
+    monto: Mapped[Decimal] = mapped_column(Monto)
+    recibo: Mapped[ReciboSueldo] = relationship(back_populates="conceptos")
+
+
 def make_session_factory(db_url: str) -> sessionmaker[Session]:
     engine = create_engine(db_url, connect_args={"check_same_thread": False})
 

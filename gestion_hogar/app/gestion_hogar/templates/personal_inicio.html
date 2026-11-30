@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block titulo %}Personal{% endblock %}
+{% block contenido %}
+{% include "_personal_menu.html" %}
+<h1>Mis finanzas</h1>
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Tarjetas a pagar</div><div class="num">{{ total_tarjetas|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Último neto{% if ultimo %} ({{ ultimo.periodo }}){% endif %}</div>
+    <div class="num">{{ ultimo.neto|monto if ultimo else '—' }}</div></div>
+  <div class="tarjeta"><div class="lbl">Dólar MEP{% if mep_fecha %} ({{ mep_fecha|fecha }}){% endif %}</div>
+    <div class="num">{{ mep|monto if mep else '—' }}</div></div>
+</div>
+
+<h2>Próximos vencimientos de tarjetas</h2>
+{% if abiertos %}
+{% with facturas=abiertos %}{% include "_tabla_facturas.html" %}{% endwith %}
+{% else %}
+<p class="muted">No hay resúmenes pendientes. Cargalos desde <a href="{{ base }}/personal/tarjetas">Tarjetas</a>.</p>
+{% endif %}
+{% endblock %}

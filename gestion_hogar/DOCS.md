@@ -16,6 +16,21 @@ Facturas, vencimientos, comprobantes y alquileres del hogar, dentro de Home Assi
 
 Todavía no lee el mail ni los portales: eso viene en la versión siguiente.
 
+## Personal (versión 0.2)
+
+Sección privada de cada usuario, en "Personal" del menú. Nadie más ve lo que cargás ahí.
+
+- **Recibos de sueldo:** subís uno o varios PDF (con texto, no escaneados). La app lee los conceptos,
+  separa haberes, aportes, Ganancias (retenida o devuelta) y otros descuentos, y controla que el neto
+  calculado coincida con el impreso. Un recibo repetido (mismo período) no se duplica.
+- **Tarjetas:** creá una cuenta de tipo "tarjeta" por cada tarjeta, con tu reparto "Solo …". Para cargar un
+  resumen, pegá el texto del mail (Galicia, BBVA o Naranja X): toma vencimiento, total, saldo en dólares y
+  pago mínimo, y avisa como cualquier factura.
+- **Gráficos:** sueldo básico (llevado a 30 días) contra inflación, sueldo neto nominal y real, sueldo en
+  dólares MEP, y dólar oficial, MEP y blue del último año.
+
+Cotizaciones del dólar: ArgentinaDatos (`api.argentinadatos.com`), valor de venta, una vez por día.
+
 ## Usuarios
 
 La app no tiene usuarios ni contraseñas propios: usa los de Home Assistant. Para que otra persona la use, creale un

@@ -21,6 +21,7 @@ from . import importar as imp
 from .alquiler import proyectar
 from .config import Settings, load_settings
 from .indices import cargar_serie, sumar_meses
+from .personal import crear_router as crear_router_personal
 from .models import (
     FUENTES,
     INDICES,
@@ -554,6 +555,10 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     def tareas_ahora(request: Request, user: Usuario = Depends(get_user)):
         res = correr_tareas(SessionLocal, settings)
         return render(request, "perfil.html", user, notify_defecto=settings.notify_service, resultado=res)
+
+    app.include_router(crear_router_personal(
+        settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
+    ))
 
     return app
 

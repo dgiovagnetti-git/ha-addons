@@ -1,0 +1,7 @@
+{% set ruta = request.url.path %}
+<div class="submenu">
+  <a href="{{ base }}/personal" class="{{ 'activo' if ruta.endswith('/personal') }}">Resumen</a>
+  <a href="{{ base }}/personal/tarjetas" class="{{ 'activo' if '/personal/tarjetas' in ruta }}">Tarjetas</a>
+  <a href="{{ base }}/personal/recibos" class="{{ 'activo' if '/personal/recibos' in ruta }}">Recibos</a>
+  <a href="{{ base }}/personal/graficos" class="{{ 'activo' if '/personal/graficos' in ruta }}">Gráficos</a>
+</div>

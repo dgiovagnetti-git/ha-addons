@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from .alquiler import monto_del_mes, proyectar
 from .config import Settings
+from .dolar import actualizar_dolar
 from .indices import actualizar_indices, cargar_serie, sumar_meses
 from .models import AvisoEnviado, Contrato, Factura, GastoFijo, Usuario
 
@@ -165,6 +166,7 @@ def correr_tareas(session_factory, settings: Settings) -> dict:
     res: dict = {}
     with session_factory() as s:
         res["indices"] = actualizar_indices(s)
+        res["dolar"] = actualizar_dolar(s)
         res["gastos_generados"] = generar_gastos(s, hoy)
         res["avisos"] = enviar_avisos(s, settings, hoy)
     log.info("Tareas diarias: %s", res)

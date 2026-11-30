@@ -41,3 +41,12 @@ button.peligro { background: transparent; border-color: var(--bad); color: var(-
 .aviso { padding: 10px 12px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); margin: 12px 0; }
 .inline { display: inline; }
 @media (max-width: 600px) { main { padding: 12px; } .ocultar-movil { display: none; } }
+/* finanzas personales */
+.submenu { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+.submenu a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); font-size: .9rem; }
+.submenu a.activo { border-color: var(--accent); color: var(--accent); }
+.grafico-caja { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+svg.grafico { width: 100%; height: auto; display: block; }
+svg.grafico text { font-size: 11px; fill: var(--muted); }
+svg.grafico .grilla { stroke: var(--line); stroke-width: 1; }
+.num.ok { color: var(--ok); } .num.mal { color: var(--bad); }

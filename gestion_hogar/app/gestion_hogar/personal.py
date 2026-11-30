@@ -1,0 +1,281 @@
+"""Sección "Personal": recibos de sueldo, tarjetas, dólar y gráficos. Cada usuario ve solo lo suyo."""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import recibos as rec
+from . import tarjetas as tj
+from .dolar import NOMBRES as NOMBRES_DOLAR
+from .dolar import actualizar_dolar
+from .graficos import Linea, lineas_svg
+from .indices import Serie, cargar_serie, sumar_meses
+from .models import Cuenta, Factura, ReciboConcepto, ReciboSueldo, Usuario, cuentas_visibles, facturas_visibles
+
+log = logging.getLogger(__name__)
+MAX_PDF = 10 * 1024 * 1024
+
+
+def sueldo_basico(r: ReciboSueldo) -> Decimal | None:
+    """Sueldo del mes llevado a 30 días: concepto de sueldo por días trabajados (sin vacaciones ni extras)."""
+    for c in r.conceptos:
+        if c.clase == "haber" and (c.codigo == "0100" or c.descripcion.lower().startswith("sueldo")):
+            if c.cantidad and 0 < c.cantidad <= 31:
+                return (Decimal(c.monto) * 30 / Decimal(c.cantidad)).quantize(Decimal("0.01"))
+            return Decimal(c.monto)
+    return None
+
+
+def valor_cercano(serie: Serie, f: date, dias: int = 7) -> Decimal | None:
+    return serie.exacto_o_anterior(f, dias)
+
+
+def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRouter:
+    router = APIRouter(prefix="/personal")
+    dir_recibos = settings.archivos_dir / "recibos"
+
+    def mis_recibos(db: Session, user: Usuario) -> list[ReciboSueldo]:
+        return list(
+            db.scalars(
+                select(ReciboSueldo)
+                .where(ReciboSueldo.usuario_id == user.id)
+                .order_by(ReciboSueldo.periodo, ReciboSueldo.tipo)
+            )
+        )
+
+    def recibo_o_404(db: Session, user: Usuario, rid: int) -> ReciboSueldo:
+        r = db.get(ReciboSueldo, rid)
+        if r is None or r.usuario_id != user.id:
+            raise HTTPException(404, "No existe o no lo podés ver.")
+        return r
+
+    def mis_tarjetas(db: Session, user: Usuario) -> list[Cuenta]:
+        return list(db.scalars(cuentas_visibles(user.id).where(Cuenta.tipo == "tarjeta").order_by(Cuenta.proveedor)))
+
+    def resumenes_tarjeta(db: Session, user: Usuario, desde: date) -> list[Factura]:
+        return list(
+            db.scalars(
+                facturas_visibles(user.id)
+                .where(Cuenta.tipo == "tarjeta", Factura.vencimiento >= desde)
+                .order_by(Factura.vencimiento)
+            )
+        )
+
+    # ---------- inicio ----------
+
+    @router.get("", response_class=HTMLResponse)
+    def inicio(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        h = hoy()
+        resumenes = resumenes_tarjeta(db, user, sumar_meses(h, -1))
+        abiertos = [f for f in resumenes if not f.pagada]
+        recibos = mis_recibos(db, user)
+        mensuales = [r for r in recibos if r.tipo == "mensual"]
+        mep = cargar_serie(db, "USD_MEP")
+        return render(
+            request, "personal_inicio.html", user,
+            abiertos=abiertos, ultimo=mensuales[-1] if mensuales else None,
+            total_tarjetas=sum((f.monto_vigente(h) for f in abiertos), Decimal(0)),
+            mep=mep.valores[-1] if mep.valores else None, mep_fecha=mep.ultima_fecha,
+        )
+
+    # ---------- recibos ----------
+
+    @router.get("/recibos", response_class=HTMLResponse)
+    def recibos(request: Request, anio: int | None = None, user: Usuario = Depends(get_user),
+                db: Session = Depends(get_db)):
+        todos = mis_recibos(db, user)
+        anios = sorted({int(r.periodo[:4]) for r in todos}, reverse=True)
+        anio = anio or (anios[0] if anios else hoy().year)
+        del_anio = [r for r in todos if int(r.periodo[:4]) == anio]
+        totales = {
+            k: sum((getattr(r, k) for r in del_anio), Decimal(0))
+            for k in ("haberes", "aportes", "ganancias", "otros_descuentos", "neto")
+        }
+        return render(request, "personal_recibos.html", user, recibos=del_anio, anio=anio, anios=anios,
+                      totales=totales, resultado=None)
+
+    @router.post("/recibos", response_class=HTMLResponse)
+    def recibos_subir(request: Request, archivos: list[UploadFile] = File(...), reemplazar: str = Form(""),
+                      user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        dir_recibos.mkdir(parents=True, exist_ok=True)
+        resultado = []
+        for up in archivos:
+            nombre = up.filename or "recibo.pdf"
+            datos = up.file.read(MAX_PDF + 1)
+            if Path(nombre).suffix.lower() != ".pdf" or len(datos) > MAX_PDF:
+                resultado.append((nombre, "error", "Tiene que ser un PDF de hasta 10 MB."))
+                continue
+            try:
+                r = rec.leer_pdf(datos)
+            except rec.ReciboIlegible as e:
+                resultado.append((nombre, "error", str(e)))
+                continue
+            etiqueta = f"{r.periodo}{' SAC' if r.tipo == 'sac' else ''}"
+            existente = db.scalar(select(ReciboSueldo).where(
+                ReciboSueldo.usuario_id == user.id, ReciboSueldo.periodo == r.periodo, ReciboSueldo.tipo == r.tipo))
+            if existente and not reemplazar:
+                resultado.append((nombre, "repetido", f"Ya estaba el recibo de {etiqueta}."))
+                continue
+            if existente:
+                if existente.archivo:
+                    (dir_recibos / existente.archivo).unlink(missing_ok=True)
+                db.delete(existente)
+                db.flush()
+            archivo = f"{uuid.uuid4().hex}.pdf"
+            (dir_recibos / archivo).write_bytes(datos)
+            fila = ReciboSueldo(
+                usuario_id=user.id, periodo=r.periodo, tipo=r.tipo, fecha_pago=r.fecha_pago,
+                haberes=r.haberes, aportes=r.aportes, ganancias=r.ganancias,
+                otros_descuentos=r.total("descuento"), neto=r.neto, archivo=archivo,
+            )
+            fila.conceptos = [
+                ReciboConcepto(codigo=c.codigo, descripcion=c.descripcion[:120], clase=c.clase,
+                               cantidad=c.cantidad, base=c.base, monto=c.monto)
+                for c in r.conceptos
+            ]
+            db.add(fila)
+            db.commit()
+            aviso = "" if r.cuadra else f" Ojo: el neto calculado no coincide con el impreso ({r.neto_impreso})."
+            resultado.append((nombre, "ok", f"Cargado {etiqueta}.{aviso}"))
+        todos = mis_recibos(db, user)
+        anios = sorted({int(x.periodo[:4]) for x in todos}, reverse=True)
+        anio = anios[0] if anios else hoy().year
+        del_anio = [x for x in todos if int(x.periodo[:4]) == anio]
+        totales = {k: sum((getattr(x, k) for x in del_anio), Decimal(0))
+                   for k in ("haberes", "aportes", "ganancias", "otros_descuentos", "neto")}
+        return render(request, "personal_recibos.html", user, recibos=del_anio, anio=anio, anios=anios,
+                      totales=totales, resultado=resultado)
+
+    @router.get("/recibos/{rid}", response_class=HTMLResponse)
+    def recibo(request: Request, rid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        return render(request, "personal_recibo.html", user, r=recibo_o_404(db, user, rid))
+
+    @router.get("/recibos/{rid}/pdf")
+    def recibo_pdf(rid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        r = recibo_o_404(db, user, rid)
+        ruta = dir_recibos / r.archivo
+        if not r.archivo or not ruta.exists():
+            raise HTTPException(404, "El PDF no está.")
+        return FileResponse(ruta, media_type="application/pdf", filename=f"recibo-{r.periodo}-{r.tipo}.pdf")
+
+    @router.post("/recibos/{rid}/borrar")
+    def recibo_borrar(request: Request, rid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        r = recibo_o_404(db, user, rid)
+        if r.archivo:
+            (dir_recibos / r.archivo).unlink(missing_ok=True)
+        db.delete(r)
+        db.commit()
+        return redirigir(request, "/personal/recibos")
+
+    # ---------- tarjetas ----------
+
+    @router.get("/tarjetas", response_class=HTMLResponse)
+    def tarjetas(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        h = hoy()
+        return render(request, "personal_tarjetas.html", user, cuentas=mis_tarjetas(db, user),
+                      resumenes=list(reversed(resumenes_tarjeta(db, user, sumar_meses(h, -6)))), error=None)
+
+    @router.post("/tarjetas/mail", response_class=HTMLResponse)
+    def tarjetas_mail(request: Request, cuenta_id: int = Form(...), texto: str = Form(...),
+                      user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        cuenta = db.scalar(cuentas_visibles(user.id).where(Cuenta.id == cuenta_id, Cuenta.tipo == "tarjeta"))
+        if cuenta is None:
+            raise HTTPException(404, "No existe esa tarjeta o no la podés ver.")
+        r = tj.leer(texto)
+        if r is None:
+            h = hoy()
+            return render(request, "personal_tarjetas.html", user, cuentas=mis_tarjetas(db, user),
+                          resumenes=list(reversed(resumenes_tarjeta(db, user, sumar_meses(h, -6)))),
+                          error="No reconocí el resumen. Pegá el texto completo del mail.")
+        clave = f"tarjeta:{cuenta.id}:{r.vencimiento.isoformat()}"
+        notas = []
+        if r.total_usd:
+            notas.append(f"Saldo en dólares: US$ {r.total_usd}")
+        if r.minimo is not None:
+            notas.append(f"Pago mínimo: {r.minimo}")
+        f = db.scalar(select(Factura).where(Factura.id_origen == clave))
+        if f is None:
+            f = Factura(cuenta_id=cuenta.id, origen="mail", id_origen=clave)
+            db.add(f)
+        f.periodo = f"{r.vencimiento.year:04d}-{r.vencimiento.month:02d}"
+        f.vencimiento = r.vencimiento
+        f.monto = r.total_ars
+        f.notas = " · ".join(notas)
+        db.commit()
+        return redirigir(request, "/personal/tarjetas")
+
+    # ---------- gráficos ----------
+
+    @router.get("/graficos", response_class=HTMLResponse)
+    def graficos(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        mensuales = [r for r in mis_recibos(db, user) if r.tipo == "mensual"]
+        ipc = cargar_serie(db, "IPC")
+        mep = cargar_serie(db, "USD_MEP")
+
+        # Sueldo básico (a 30 días) vs inflación, base 100 en el primer recibo
+        basico, inflacion, real = [], [], []
+        base_b = base_i = None
+        ultimo_ipc = None
+        for r in mensuales:
+            b = sueldo_basico(r)
+            f = date(int(r.periodo[:4]), int(r.periodo[5:7]), 1)
+            i, _est = ipc.valor(f) if ipc.valores else (None, False)
+            if b is None:
+                continue
+            if base_b is None:
+                base_b, base_i = b, i
+            basico.append((f, b * 100 / base_b))
+            if i is not None and base_i:
+                inflacion.append((f, i * 100 / base_i))
+                ultimo_ipc = i
+        # Neto nominal y real (en pesos del último recibo)
+        nominal = [(r.fecha_referencia, r.neto) for r in mensuales]
+        if ultimo_ipc:
+            for r in mensuales:
+                i, _ = ipc.valor(date(int(r.periodo[:4]), int(r.periodo[5:7]), 1))
+                if i:
+                    real.append((r.fecha_referencia, r.neto * ultimo_ipc / i))
+        en_usd = []
+        for r in mensuales:
+            v = valor_cercano(mep, r.fecha_referencia) if mep.valores else None
+            if v:
+                en_usd.append((r.fecha_referencia, r.neto / v))
+        desde = sumar_meses(hoy(), -12)
+        dolares = [
+            Linea(NOMBRES_DOLAR[k], [(f, v) for f, v in zip(s.fechas, s.valores) if f >= desde])
+            for k in ("USD_OFICIAL", "USD_MEP", "USD_BLUE")
+            for s in [cargar_serie(db, k)]
+        ]
+        # Variación del básico contra la inflación
+        variacion = None
+        if len(basico) > 1 and len(inflacion) > 1:
+            variacion = {
+                "desde": basico[0][0], "hasta": basico[-1][0],
+                "sueldo": basico[-1][1] - 100, "ipc": inflacion[-1][1] - 100,
+            }
+        return render(
+            request, "personal_graficos.html", user,
+            g_basico=lineas_svg([Linea("Sueldo básico", basico), Linea("Inflación (IPC)", inflacion, True)],
+                                titulo="Sueldo básico vs inflación"),
+            g_neto=lineas_svg([Linea("Neto", nominal), Linea("Neto real (pesos de hoy)", real, True)],
+                              titulo="Sueldo neto nominal y real"),
+            g_usd=lineas_svg([Linea("Neto en US$ MEP", en_usd)], titulo="Sueldo neto en dólares MEP"),
+            g_dolar=lineas_svg(dolares, titulo="Dólar oficial, MEP y blue"),
+            variacion=variacion, hay_recibos=bool(mensuales),
+        )
+
+    @router.post("/dolar/actualizar")
+    def dolar_actualizar(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        res = actualizar_dolar(db)
+        log.info("Dólar actualizado a pedido de %s: %s", user.id, res)
+        return redirigir(request, "/personal/graficos")
+
+    return router
