@@ -254,6 +254,27 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             for k in ("USD_OFICIAL", "USD_MEP", "USD_BLUE")
             for s in [cargar_serie(db, k)]
         ]
+        # Año en curso: inflación acumulada vs aumento acumulado, solo porcentajes (para compartir)
+        anio = hoy().year
+        previos = [r for r in mensuales if int(r.periodo[:4]) < anio and sueldo_basico(r)]
+        del_anio = [r for r in mensuales if int(r.periodo[:4]) == anio and sueldo_basico(r)]
+        anual_ipc, anual_aumento = [], []
+        base_anual = sueldo_basico(previos[-1]) if previos else (sueldo_basico(del_anio[0]) if del_anio else None)
+        ipc_dic = ipc.exacto_o_anterior(date(anio - 1, 12, 1), 0) if ipc.valores else None
+        if base_anual and ipc_dic:
+            anual_ipc.append((date(anio - 1, 12, 1), Decimal(0)))
+            anual_aumento.append((date(anio - 1, 12, 1), Decimal(0)))
+            for r in del_anio:
+                f = date(anio, int(r.periodo[5:7]), 1)
+                anual_aumento.append((f, (sueldo_basico(r) / base_anual - 1) * 100))
+            for m in range(1, 13):
+                v = ipc.exacto_o_anterior(date(anio, m, 1), 0)
+                if v is not None:
+                    anual_ipc.append((date(anio, m, 1), (v / ipc_dic - 1) * 100))
+        anual = None
+        if len(anual_ipc) > 1 and len(anual_aumento) > 1:
+            anual = {"ipc": anual_ipc[-1][1], "aumento": anual_aumento[-1][1],
+                     "base_supuesta": not previos, "anio": anio}
         # Variación del básico contra la inflación
         variacion = None
         if len(basico) > 1 and len(inflacion) > 1:
@@ -269,7 +290,10 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
                               titulo="Sueldo neto nominal y real"),
             g_usd=lineas_svg([Linea("Neto en US$ MEP", en_usd)], titulo="Sueldo neto en dólares MEP"),
             g_dolar=lineas_svg(dolares, titulo="Dólar oficial, MEP y blue"),
-            variacion=variacion, hay_recibos=bool(mensuales),
+            g_anual=lineas_svg([Linea("Inflación acumulada (%)", anual_ipc, True),
+                                Linea("Aumento acumulado (%)", anual_aumento)],
+                               titulo="Inflación acumulada vs aumento acumulado"),
+            anual=anual, variacion=variacion, hay_recibos=bool(mensuales),
         )
 
     @router.post("/dolar/actualizar")

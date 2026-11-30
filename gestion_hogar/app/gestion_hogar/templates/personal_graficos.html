@@ -15,6 +15,18 @@
 </div>
 {% endif %}
 
+<h2>Inflación acumulada vs aumento acumulado {{ anual.anio if anual else '' }} <span class="muted">(solo %, para compartir)</span></h2>
+{% if anual %}
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Inflación acumulada</div><div class="num">{{ '%.1f'|format(anual.ipc) }} %</div></div>
+  <div class="tarjeta"><div class="lbl">Aumento acumulado</div><div class="num">{{ '%.1f'|format(anual.aumento) }} %</div></div>
+  <div class="tarjeta"><div class="lbl">Diferencia</div>
+    <div class="num {{ 'ok' if anual.aumento >= anual.ipc else 'mal' }}">{{ '%+.1f'|format(anual.aumento - anual.ipc) }} pp</div></div>
+</div>
+{% endif %}
+<div class="grafico-caja">{{ g_anual|safe }}</div>
+<p class="muted">Base: sueldo básico de diciembre del año anterior{% if anual and anual.base_supuesta %} (no hay recibo de diciembre: se usa el primero del año){% endif %} e IPC de diciembre. No muestra montos.</p>
+
 <h2>Sueldo básico vs inflación <span class="muted">(base 100)</span></h2>
 <div class="grafico-caja">{{ g_basico|safe }}</div>
 <p class="muted">Básico = sueldo por días trabajados llevado a 30 días, sin vacaciones, bonos ni adicionales.</p>

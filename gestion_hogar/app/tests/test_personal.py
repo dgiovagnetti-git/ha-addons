@@ -227,6 +227,7 @@ def test_graficos_con_datos(entorno):
     with make_session_factory(f"sqlite:///{s.db_path}")() as db:
         for m in range(1, 12):
             db.add(IndiceValor(indice="IPC", fecha=date(2026, m, 1), valor=Decimal(100 + m)))
+        db.add(IndiceValor(indice="IPC", fecha=date(2025, 12, 1), valor=Decimal(100)))
         d = date(2026, 1, 1)
         while d < date(2026, 11, 30):
             db.add(IndiceValor(indice="USD_MEP", fecha=d, valor=Decimal(1000)))
@@ -234,7 +235,8 @@ def test_graficos_con_datos(entorno):
         db.commit()
     r = client.get("/personal/graficos", headers=ANA)
     assert r.status_code == 200
-    assert r.text.count("<svg") == 4
+    assert r.text.count("<svg") == 5
+    assert "Inflación acumulada vs aumento acumulado" in r.text
     assert "20.0 %" in r.text  # básico: 1.000.000 → 1.200.000
 
 
