@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.6.0 — 2026-12-01
+- Personal → Ganancias: importa las deducciones desde el PDF del F.572 Web de SiRADIG. Toma el total de cada
+  rubro de la sección "Deducciones y desgravaciones" y lo asigna al rubro de la app (indumentaria, alquiler,
+  prepaga, etc.). Volver a subirlo reemplaza lo importado antes; las deducciones cargadas a mano no se tocan.
+- Del PDF no se guarda el CUIT, el domicilio ni los proveedores. Sin tablas nuevas.
+
 ## 0.5.0 — 2026-12-01
 - Personal → Ganancias: estimación anual del impuesto con las tablas de ARCA (julio–diciembre 2026), proyección de
   los meses que faltan y del SAC de diciembre, comparación con lo retenido en los recibos, deducciones de SiRADIG
