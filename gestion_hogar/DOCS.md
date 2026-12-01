@@ -4,7 +4,9 @@ Facturas, vencimientos, comprobantes y alquileres del hogar, dentro de Home Assi
 
 ## Qué hace (versión 0.1)
 
-- **Cuentas** por proveedor y propiedad (Ecogas, EPEC, Aguas, Muni, Rentas, alquiler, expensas, tarjetas).
+- **Cuentas** por proveedor y propiedad (Ecogas, EPEC, Aguas, Muni, Rentas, alquiler, expensas, tarjetas). Cada
+  cuenta tiene su página con todas sus facturas y pagos, gráfico de evolución (nominal y en pesos de hoy),
+  promedio, totales por año, aumento contra la inflación y lo que falta pagar.
 - **Facturas** con vencimiento (y 2.º vencimiento), PDF o foto adjunta, y **pagos** con comprobante.
 - **Repartos**: cada cuenta tiene un reparto (por ejemplo, "Casa 50/50"). Cada persona ve solo lo que
   comparte y la app calcula "mi parte".

@@ -215,3 +215,76 @@ def test_todas_las_paginas_cargan(entorno):
         r = client.get(ruta, headers=ANA)
         assert r.status_code == 200, ruta
         assert 'href="/api/hassio_ingress/abc/static/style.css"' in r.text
+
+
+# ---------- página por cuenta ----------
+
+def test_resumen_de_cuenta():
+    from gestion_hogar.models import Pago
+    from gestion_hogar.resumen_cuenta import resumir
+
+    hoy = date(2026, 12, 1)
+
+    def fac(periodo, monto, pagada=None):
+        y, m = int(periodo[:4]), int(periodo[5:7])
+        f = Factura(cuenta_id=1, periodo=periodo, vencimiento=date(y, m, 10), monto=Decimal(monto), archivo="")
+        if pagada:
+            f.pagos = [Pago(fecha=pagada, monto=Decimal(monto), comprobante="")]
+        return f
+
+    facturas = [
+        fac("2025-11", "10000", date(2025, 11, 5)),
+        fac("2026-01", "12000", date(2026, 1, 20)),  # pagada tarde
+        fac("2026-10", "14000", date(2026, 10, 1)),
+        fac("2026-11", "15000", date(2026, 11, 2)),
+        fac("2026-11", "1000", date(2026, 11, 2)),  # dos facturas el mismo mes se suman
+        fac("2026-12", "18000"),
+    ]
+    ipc = Serie.desde_pares("IPC", [(date(2025, 11, 1), Decimal(100)), (date(2026, 11, 1), Decimal(130))])
+    r = resumir(facturas, hoy, Decimal(50), ipc)
+    assert r.mensual[-2] == ("2026-11", Decimal("16000"))
+    assert r.ultimo == ("2026-12", Decimal("18000"))
+    assert round(r.variacion, 1) == Decimal("12.5")
+    # Interanual: dic 2026 no tiene factura un año antes; nov 2026 sí (16000 vs 10000) y tiene IPC
+    assert r.interanual_periodo == "2026-11" and r.interanual == Decimal(60) and r.ipc_interanual == Decimal(30)
+    assert r.pendiente == Decimal("18000")
+    assert r.pagadas_tarde == 1 and r.pagadas == 5 and r.sin_comprobante == 5
+    assert r.anio_actual.total == Decimal("60000") and r.anio_actual.mi_parte == Decimal("30000")
+    assert r.anio_anterior_mismo_periodo == Decimal("10000")
+    assert r.total_12 == Decimal("60000") and r.promedio_12 == Decimal("15000")
+    # En pesos de hoy: nov 2025 x1,3; dic 2026 todavía sin IPC queda igual
+    reales = dict(r.real)
+    assert reales["2025-11"] == Decimal("13000") and reales["2026-12"] == Decimal("18000")
+    # Sin IPC compara igual, sin inflación
+    r2 = resumir(facturas, hoy, Decimal(100))
+    assert r2.interanual == Decimal(60) and r2.ipc_interanual is None and r2.real == []
+
+
+def test_pagina_de_cuenta(entorno):
+    s, _, client = entorno
+    client.get("/", headers=ANA)
+    client.get("/", headers=BETO)
+    with _session(s) as db:
+        solo = db.query(Reparto).filter_by(nombre="Solo Ana").one().id
+    r = client.post("/cuentas", data={"proveedor": "Ecogas", "tipo": "servicio", "reparto_id": solo}, headers=ANA)
+    assert r.status_code == 303
+    with _session(s) as db:
+        cid = db.query(Cuenta).one().id
+    assert r.headers["location"].endswith(f"/cuentas/{cid}")
+    vacia = client.get(f"/cuentas/{cid}", headers=ANA)
+    assert vacia.status_code == 200 and "Todavía no hay facturas" in vacia.text
+    for per, monto in [("2026-09", "10000"), ("2026-10", "12500"), ("2026-11", "15000")]:
+        client.post("/facturas", data={"cuenta_id": cid, "periodo": per, "vencimiento": f"{per}-10",
+                                       "monto": monto}, headers=ANA)
+    with _session(s) as db:
+        fid = db.query(Factura).filter_by(periodo="2026-10").one().id
+    client.post(f"/facturas/{fid}/pagar", data={"fecha": "2026-10-08", "monto": "12500"},
+                files={"comprobante": ("c.png", b"png", "image/png")}, headers=ANA)
+    t = client.get(f"/cuentas/{cid}", headers=ANA).text
+    assert "Ecogas" in t and "$ 15.000,00" in t
+    assert "+20,0 %" in t  # 15000 vs 12500
+    assert "<svg" in t and "comprobante" in t
+    assert client.get(f"/cuentas/{cid}/editar", headers=ANA).status_code == 200
+    assert client.get(f"/cuentas/{cid}", headers=BETO).status_code == 404
+    lista = client.get("/cuentas", headers=ANA).text
+    assert "$ 15.000,00" in lista and "2026-11" in lista

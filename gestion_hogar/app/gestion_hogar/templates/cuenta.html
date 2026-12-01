@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block titulo %}{{ cuenta.nombre }}{% endblock %}
+{% block contenido %}
+<h1>{{ cuenta.nombre }}{% if not cuenta.activa %} <span class="muted">· baja</span>{% endif %}</h1>
+<p class="muted">
+  {{ cuenta.tipo|capitalize }}{% if cuenta.numero %} · cuenta n.º {{ cuenta.numero }}{% endif %}
+  · {{ cuenta.reparto.nombre }}{% if pct != 100 %} (te toca el {{ '%g'|format(pct|float) }} %){% endif %}
+  · fuente: {{ cuenta.fuente }}
+</p>
+<div class="acciones">
+  <a class="boton" href="{{ base }}/facturas/nueva?cuenta={{ cuenta.id }}">Cargar factura</a>
+  <a class="boton secundario" href="{{ base }}/cuentas/{{ cuenta.id }}/editar">Editar cuenta</a>
+</div>
+
+{% if not facturas %}
+<p class="aviso">Todavía no hay facturas de esta cuenta.</p>
+{% else %}
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Último ({{ res.ultimo[0] }})</div><div class="num">{{ res.ultimo[1]|monto }}</div>
+    {% if res.variacion is not none %}<div class="lbl">{{ res.variacion|pct(true) }} vs {{ res.anterior[0] }}</div>{% endif %}</div>
+  {% if res.interanual is not none %}
+  <div class="tarjeta"><div class="lbl">Aumento en 12 meses ({{ res.interanual_periodo }})</div>
+    <div class="num {{ ('ok' if res.interanual <= res.ipc_interanual else 'mal') if res.ipc_interanual is not none }}">{{ res.interanual|pct(true) }}</div>
+    {% if res.ipc_interanual is not none %}<div class="lbl">Inflación del período: {{ res.ipc_interanual|pct }}</div>{% endif %}</div>
+  {% endif %}
+  {% if res.promedio_12 is not none %}
+  <div class="tarjeta"><div class="lbl">Promedio mensual (12 meses)</div><div class="num">{{ res.promedio_12|monto }}</div>
+    <div class="lbl">Total: {{ res.total_12|monto }}</div></div>
+  {% endif %}
+  <div class="tarjeta"><div class="lbl">Total {{ hoy.year }}</div>
+    <div class="num">{{ (res.anio_actual.total if res.anio_actual else 0)|monto }}</div>
+    {% if pct != 100 and res.anio_actual %}<div class="lbl">Tu parte: {{ res.anio_actual.mi_parte|monto }}</div>{% endif %}
+    {% if res.anio_anterior_mismo_periodo %}<div class="lbl">{{ hoy.year - 1 }} hasta {{ '%02d'|format(hoy.month) }}: {{ res.anio_anterior_mismo_periodo|monto }}</div>{% endif %}</div>
+  <div class="tarjeta"><div class="lbl">Falta pagar</div><div class="num {{ 'mal' if res.abiertas and res.abiertas[0].estado(hoy) == 'vencida' }}">{{ res.pendiente|monto }}</div>
+    {% if res.abiertas %}<div class="lbl">Próximo vto.: {{ res.abiertas[0].proximo_vencimiento(hoy)|fecha }}</div>{% endif %}</div>
+</div>
+
+<h2>Evolución</h2>
+<div class="grafico-caja">{{ grafico|safe }}</div>
+{% if res.mensual|length > 1 %}<p class="muted">Monto de cada mes (si hay varias facturas en el mes, se suman). La línea punteada lleva cada monto a pesos de hoy con el IPC{% if not res.real %}; aparece cuando se descargue el IPC (tarea diaria){% endif %}.</p>{% endif %}
+
+{% if res.abiertas %}
+<h2>Por pagar</h2>
+{% with facturas=res.abiertas %}{% include "_tabla_facturas.html" %}{% endwith %}
+{% endif %}
+
+<h2>Todas las facturas</h2>
+<div class="tabla"><table>
+  <thead><tr><th>Período</th><th>Vence</th><th class="num">Monto</th><th class="ocultar-movil">Pagada el</th><th>Estado</th><th class="ocultar-movil">Archivos</th></tr></thead>
+  <tbody>
+  {% for f in facturas %}
+  {% set est = f.estado(hoy) %}
+  <tr>
+    <td class="nowrap"><a href="{{ base }}/facturas/{{ f.id }}">{{ f.periodo }}</a></td>
+    <td class="nowrap">{{ f.vencimiento|fecha }}</td>
+    <td class="num">{{ importe(f, hoy)|monto }}</td>
+    <td class="ocultar-movil">{% if f.pagos %}{{ (f.pagos|map(attribute='fecha')|max)|fecha }}{% if pagada_tarde(f) %} <span class="muted" title="Pagada después del vencimiento">(tarde)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td><span class="estado {{ est }}">{{ est }}</span></td>
+    <td class="ocultar-movil">
+      {% if f.archivo %}<a href="{{ base }}/archivos/factura/{{ f.id }}">factura</a>{% endif %}
+      {% for p in f.pagos if p.comprobante %}{% if f.archivo or not loop.first %} · {% endif %}<a href="{{ base }}/archivos/pago/{{ p.id }}">comprobante</a>{% endfor %}
+      {% if not f.archivo and not (f.pagos|selectattr('comprobante')|list) %}<span class="muted">—</span>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if res.sin_comprobante or res.pagadas_tarde %}
+<p class="muted">
+  {% if res.sin_comprobante %}{{ res.sin_comprobante }} de {{ res.pagadas }} pagadas no tienen comprobante cargado.{% endif %}
+  {% if res.pagadas_tarde %}{{ res.pagadas_tarde }} se pagaron después del vencimiento.{% endif %}
+</p>
+{% endif %}
+
+<h2>Por año</h2>
+<div class="tabla"><table>
+  <thead><tr><th>Año</th><th class="num">Total</th>{% if pct != 100 %}<th class="num">Tu parte</th>{% endif %}<th class="num ocultar-movil">Meses</th><th class="num">Promedio por mes</th></tr></thead>
+  <tbody>
+  {% for a in res.anios %}
+  <tr><td>{{ a.anio }}</td><td class="num">{{ a.total|monto }}</td>{% if pct != 100 %}<td class="num">{{ a.mi_parte|monto }}</td>{% endif %}
+    <td class="num ocultar-movil">{{ a.meses }}</td><td class="num">{{ a.promedio|monto }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+{% if fijos or contratos %}
+<h2>Relacionado</h2>
+<ul>
+  {% for g in fijos %}<li>Gasto fijo de {{ g.monto|monto }} el día {{ g.dia_vencimiento }} (<a href="{{ base }}/fijos">ver</a>)</li>{% endfor %}
+  {% for k in contratos %}<li>Contrato de alquiler desde {{ k.fecha_inicio|fecha }}, actualiza por {{ k.indice }} (<a href="{{ base }}/alquileres/{{ k.id }}">ver proyección</a>)</li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

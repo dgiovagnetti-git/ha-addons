@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.7.0 — 2026-12-01
+- Página por cuenta (Cuentas → elegí una, por ejemplo "Ecogas · Barros Pasos"): todas sus facturas con fecha de
+  pago, factura y comprobante; gráfico de evolución mes a mes con la misma serie llevada a pesos de hoy por IPC;
+  último monto y variación contra el anterior; aumento en 12 meses contra la inflación del mismo período;
+  promedio mensual y total de los últimos 12 meses; total del año (y tu parte) comparado con el año anterior;
+  lo que falta pagar y el próximo vencimiento; totales por año; gastos fijos y contratos de la cuenta.
+- La lista de Cuentas muestra el último monto y el total de los últimos 12 meses. "Editar cuenta" pasa a
+  /cuentas/{id}/editar. Desde una factura, el nombre de la cuenta lleva a su página.
+- Sin cambios en la base de datos.
+
 ## 0.6.0 — 2026-12-01
 - Personal → Ganancias: importa las deducciones desde el PDF del F.572 Web de SiRADIG. Toma el total de cada
   rubro de la sección "Deducciones y desgravaciones" y lo asigna al rubro de la app (indumentaria, alquiler,

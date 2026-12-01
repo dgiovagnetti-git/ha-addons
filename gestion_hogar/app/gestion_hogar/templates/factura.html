@@ -2,7 +2,7 @@
 {% block titulo %}{{ factura.cuenta.proveedor }} {{ factura.periodo }}{% endblock %}
 {% block contenido %}
 {% set est = factura.estado(hoy) %}
-<h1>{{ factura.cuenta.nombre }} · {{ factura.periodo }} <span class="estado {{ est }}">{{ est }}</span></h1>
+<h1><a href="{{ base }}/cuentas/{{ factura.cuenta.id }}">{{ factura.cuenta.nombre }}</a> · {{ factura.periodo }} <span class="estado {{ est }}">{{ est }}</span></h1>
 <div class="tarjetas">
   <div class="tarjeta"><div class="lbl">Vence</div><div class="num">{{ factura.vencimiento|fecha }}</div></div>
   <div class="tarjeta"><div class="lbl">Monto</div><div class="num">{{ factura.monto|monto }}</div></div>
