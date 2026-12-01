@@ -6,7 +6,9 @@ es con qué se pagó o cobró: se puede comprar en dólares (especie D) y vender
 Cada operación se valoriza en las dos monedas con el MEP de su día (el que trae la operación o, si no, la serie
 USD_MEP). El costo se lleva por precio promedio ponderado (PPP) en cada moneda: la comisión de la compra suma al
 costo y la de la venta resta a lo cobrado. Un ajuste suma o resta cantidad sin plata (split, dividendo en
-acciones, canje): el costo total no cambia. Los bonos y ON cotizan cada 100 nominales.
+acciones, canje): el costo total no cambia. Dividendos y rentas en efectivo se suman aparte como cobrado; una
+amortización devuelve capital y baja el costo (si ya no hay tenencia, cuenta como cobrado).
+Los bonos y ON cotizan cada 100 nominales.
 
 Precios de mercado: data912 (https://data912.com/live/arg_stocks, arg_cedears, arg_bonds), público y sin
 clave. Cada endpoint devuelve una lista de {"symbol", "c" (último), "px_bid", "px_ask", …}.
@@ -34,7 +36,9 @@ from .models import OperacionInversion, PrecioActivo, Usuario
 log = logging.getLogger(__name__)
 
 CLASES = {"accion": "Acción", "cedear": "CEDEAR", "bono": "Bono / ON", "fci": "FCI", "otro": "Otro"}
-TIPOS = {"compra": "Compra", "venta": "Venta", "ajuste": "Ajuste"}
+TIPOS = {"compra": "Compra", "venta": "Venta", "ajuste": "Ajuste", "dividendo": "Dividendo", "renta": "Renta",
+         "amortizacion": "Amortización"}
+COBROS = {"dividendo", "renta", "amortizacion"}  # el monto cobrado va en "precio"; negativo = cargo o retención
 MONEDAS = ["ARS", "USD"]
 URL_MERCADO = "https://data912.com/live/{panel}"
 PANELES = ["arg_stocks", "arg_cedears", "arg_bonds"]
@@ -131,6 +135,8 @@ class Posicion:
     ventas: list[Venta] = field(default_factory=list)
     monedas: set[str] = field(default_factory=set)
     sin_tc: bool = False  # alguna operación sin MEP: lo convertido queda incompleto
+    cobrado: Montos = field(default_factory=Montos)  # dividendos y rentas en efectivo
+    amortizado: Montos = field(default_factory=Montos)  # capital devuelto por amortizaciones
     precio: Decimal | None = None
     precio_moneda: str = "ARS"
     precio_fecha: datetime | None = None
@@ -147,6 +153,12 @@ class Posicion:
         for v in self.ventas:
             total = total + v.resultado
         return total
+
+    @property
+    def total(self) -> Montos:
+        """Resultado total: no realizado + realizado + cobrado."""
+        t = self.realizado + self.cobrado
+        return t + self.no_realizado if self.no_realizado is not None else t
 
     @property
     def valor(self) -> Montos | None:
@@ -170,6 +182,25 @@ def orden(o: OperacionInversion):
     return (o.fecha, {"ajuste": 0, "compra": 1, "venta": 2}.get(o.tipo, 3), o.id or 0)
 
 
+def cobros_por_anio(ops: list[OperacionInversion], mep: Serie | None = None) -> list[tuple[int, Montos, Montos]]:
+    """(año, dividendos + rentas, amortizaciones) con el MEP de cada cobro."""
+    anios: dict[int, list[Montos]] = {}
+    for o in ops:
+        if o.tipo not in COBROS:
+            continue
+        tc = tipo_cambio(o, mep)
+        fila = anios.setdefault(o.fecha.year, [Montos(), Montos()])
+        i = 1 if o.tipo == "amortizacion" else 0
+        fila[i] = fila[i] + convertir(Decimal(o.precio), o.moneda, tc)
+    return [(a, v[0], v[1]) for a, v in sorted(anios.items(), reverse=True)]
+
+
+def tipo_cambio(o: OperacionInversion, mep: Serie | None) -> Decimal | None:
+    if o.tipo_cambio:
+        return Decimal(o.tipo_cambio)
+    return mep.exacto_o_anterior(o.fecha, TOLERANCIA_MEP) if mep and mep.valores else None
+
+
 def calcular(ops: list[OperacionInversion], mep: Serie | None = None) -> dict[str, Posicion]:
     """Recorre las operaciones en orden y arma la posición de cada ticker."""
     pos: dict[str, Posicion] = {}
@@ -186,10 +217,17 @@ def calcular(ops: list[OperacionInversion], mep: Serie | None = None) -> dict[st
             if not p.cantidad:
                 p.costo = Montos()
             continue
-        tc = Decimal(o.tipo_cambio) if o.tipo_cambio else (
-            mep.exacto_o_anterior(o.fecha, TOLERANCIA_MEP) if mep and mep.valores else None)
+        tc = tipo_cambio(o, mep)
         if tc is None:
             p.sin_tc = True
+        if o.tipo in COBROS:
+            m = convertir(Decimal(o.precio), o.moneda, tc)
+            if o.tipo == "amortizacion" and p.cantidad:
+                p.costo = p.costo - m
+                p.amortizado = p.amortizado + m
+            else:
+                p.cobrado = p.cobrado + m
+            continue
         p.monedas.add(o.moneda)
         bruto = cant * Decimal(o.precio) / factor(o.clase)
         com = Decimal(o.comision or 0)
@@ -282,7 +320,8 @@ def _fecha(t: str) -> date:
 
 def armar_operacion(d: dict, usuario_id: str) -> OperacionInversion:
     tipo = (d.get("tipo") or "").strip().lower()
-    tipo = {"c": "compra", "v": "venta", "a": "ajuste", "buy": "compra", "sell": "venta"}.get(tipo, tipo)
+    tipo = {"c": "compra", "v": "venta", "a": "ajuste", "buy": "compra", "sell": "venta",
+                                     "amortización": "amortizacion", "dividendos": "dividendo", "rentas": "renta"}.get(tipo, tipo)
     if tipo not in TIPOS:
         raise OperacionInvalida(f"Tipo inválido: {d.get('tipo')}")
     clase = (d.get("clase") or "accion").strip().lower()
@@ -292,7 +331,7 @@ def armar_operacion(d: dict, usuario_id: str) -> OperacionInversion:
     moneda = "ARS" if moneda in ("$", "AR$", "") else moneda
     if moneda not in MONEDAS:
         raise OperacionInvalida(f"Moneda inválida: {moneda}")
-    cantidad = a_decimal(d.get("cantidad"), "cantidad")
+    cantidad = a_decimal(d.get("cantidad") or ("0" if tipo in COBROS else ""), "cantidad")
     precio = a_decimal(d.get("precio") or "0", "precio")
     comision = a_decimal(d.get("comision") or "0", "comisión")
     tc = a_decimal(d["tipo_cambio"], "tipo de cambio") if (d.get("tipo_cambio") or "").strip() else None
@@ -300,6 +339,10 @@ def armar_operacion(d: dict, usuario_id: str) -> OperacionInversion:
         if not cantidad:
             raise OperacionInvalida("El ajuste tiene que tener cantidad.")
         precio, comision = CERO, CERO
+    elif tipo in COBROS:
+        if not precio:
+            raise OperacionInvalida("Falta el monto cobrado (va en precio).")
+        comision = CERO
     elif cantidad <= 0 or precio <= 0 or comision < 0:
         raise OperacionInvalida("Cantidad y precio tienen que ser mayores a cero.")
     if tc is not None and tc <= 0:
@@ -370,7 +413,8 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             pos, error = [], str(e)
         abiertas = [p for p in pos if p.cantidad]
         con_valor = [p for p in abiertas if p.valor is not None]
-        tot = {"costo": Montos(), "valor": Montos(), "no_realizado": Montos(), "realizado": Montos()}
+        tot = {"costo": Montos(), "valor": Montos(), "no_realizado": Montos(), "realizado": Montos(),
+               "cobrado": Montos()}
         for p in abiertas:
             tot["costo"] = tot["costo"] + p.costo
         for p in con_valor:
@@ -378,11 +422,13 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             tot["no_realizado"] = tot["no_realizado"] + p.no_realizado
         for p in pos:
             tot["realizado"] = tot["realizado"] + p.realizado
+            tot["cobrado"] = tot["cobrado"] + p.cobrado
+        tot["total"] = tot["no_realizado"] + tot["realizado"] + tot["cobrado"]
         ventas = sorted(((p, v) for p in pos for v in p.ventas), key=lambda x: x[1].fecha, reverse=True)
         cerradas = [p for p in pos if not p.cantidad and p.ventas]
         return render(request, "personal_inversiones.html", user, ops=ops, abiertas=abiertas, tot=tot,
                       sin_precio=len(abiertas) - len(con_valor), sin_tc=any(p.sin_tc for p in pos),
-                      ventas=ventas, cerradas=cerradas, clases=CLASES, tipos=TIPOS, monedas=MONEDAS,
+                      ventas=ventas, cerradas=cerradas, cobros=cobros_por_anio(ops, mep), clases=CLASES, tipos=TIPOS, monedas=MONEDAS,
                       error=error, mensaje=mensaje, csv_texto=csv_texto,
                       mep=mep.valores[-1] if mep.valores else None, mep_fecha=mep.ultima_fecha)
 
