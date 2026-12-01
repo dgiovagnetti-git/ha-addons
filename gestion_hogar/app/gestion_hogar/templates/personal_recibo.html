@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Recibo {{ r.periodo }}{% endblock %}
+{% block contenido %}
+{% include "_personal_menu.html" %}
+<h1>Recibo {{ r.periodo }}{% if r.tipo == 'sac' %} · SAC{% endif %}</h1>
+<p class="muted">{% if r.fecha_pago %}Fecha de pago: {{ r.fecha_pago|fecha }} · {% endif %}
+  <a href="{{ base }}/personal/recibos/{{ r.id }}/pdf">Ver PDF</a></p>
+<div class="tabla"><table>
+  <tr><th>Código</th><th>Concepto</th><th class="num ocultar-movil">Cant.</th><th class="num">Haberes</th><th class="num">Deducciones</th></tr>
+  {% for c in r.conceptos %}
+  <tr><td>{{ c.codigo }}</td><td>{{ c.descripcion }}</td>
+    <td class="num ocultar-movil">{{ c.cantidad if c.cantidad is not none else '' }}</td>
+    <td class="num">{{ c.monto|monto if c.clase == 'haber' else '' }}</td>
+    <td class="num">{{ c.monto|monto if c.clase != 'haber' else '' }}</td></tr>
+  {% endfor %}
+  <tr><th colspan="3" class="ocultar-movil">Totales</th><th class="num">{{ r.haberes|monto }}</th>
+      <th class="num">{{ (r.aportes + r.ganancias + r.otros_descuentos)|monto }}</th></tr>
+</table></div>
+<p><strong>Neto: {{ r.neto|monto }}</strong></p>
+<form method="post" action="{{ base }}/personal/recibos/{{ r.id }}/borrar" class="acciones">
+  <button class="peligro">Borrar recibo</button>
+</form>
+{% endblock %}

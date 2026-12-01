@@ -1,5 +1,5 @@
 name: Gestión del Hogar
-version: "0.1.1"
+version: "0.2.0"
 slug: gestion_hogar
 description: Facturas, vencimientos, comprobantes y alquileres del hogar
 url: https://github.com/dgiovagnetti-git/ha-addons

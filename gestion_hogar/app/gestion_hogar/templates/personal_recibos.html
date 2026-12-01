@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Recibos {{ anio }}{% endblock %}
+{% block contenido %}
+{% include "_personal_menu.html" %}
+<h1>Recibos de sueldo {{ anio }}</h1>
+
+{% if resultado %}
+<div class="aviso">
+  {% for nombre, estado, msg in resultado %}
+  <div><span class="estado {{ 'pagada' if estado == 'ok' else ('pendiente' if estado == 'repetido' else 'vencida') }}">{{ estado }}</span>
+    {{ nombre }}: {{ msg }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if anios|length > 1 %}
+<div class="filtros">{% for a in anios %}<a class="boton {{ '' if a == anio else 'secundario' }}" href="{{ base }}/personal/recibos?anio={{ a }}">{{ a }}</a>{% endfor %}</div>
+{% endif %}
+
+<div class="tabla"><table>
+  <tr><th>Período</th><th class="num">Haberes</th><th class="num ocultar-movil">Aportes</th>
+      <th class="num">Ganancias</th><th class="num ocultar-movil">Otros desc.</th><th class="num">Neto</th></tr>
+  {% for r in recibos %}
+  <tr>
+    <td><a href="{{ base }}/personal/recibos/{{ r.id }}">{{ r.periodo }}{% if r.tipo == 'sac' %} SAC{% endif %}</a></td>
+    <td class="num">{{ r.haberes|monto }}</td><td class="num ocultar-movil">{{ r.aportes|monto }}</td>
+    <td class="num">{{ r.ganancias|monto }}</td><td class="num ocultar-movil">{{ r.otros_descuentos|monto }}</td>
+    <td class="num"><strong>{{ r.neto|monto }}</strong></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Todavía no hay recibos de {{ anio }}.</td></tr>
+  {% endfor %}
+  {% if recibos %}
+  <tr><th>Total</th><th class="num">{{ totales.haberes|monto }}</th><th class="num ocultar-movil">{{ totales.aportes|monto }}</th>
+      <th class="num">{{ totales.ganancias|monto }}</th><th class="num ocultar-movil">{{ totales.otros_descuentos|monto }}</th>
+      <th class="num">{{ totales.neto|monto }}</th></tr>
+  {% endif %}
+</table></div>
+<p class="muted">Ganancias negativa = devolución.</p>
+
+<h2>Subir recibos</h2>
+<form class="grid" method="post" action="{{ base }}/personal/recibos" enctype="multipart/form-data">
+  <label class="full">PDF del recibo (podés elegir varios)
+    <input type="file" name="archivos" accept="application/pdf" multiple required></label>
+  <label><span><input type="checkbox" name="reemplazar" value="1"> Reemplazar si ya está cargado</span></label>
+  <div class="full"><button>Subir</button></div>
+</form>
+{% endblock %}

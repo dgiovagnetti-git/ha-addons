@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}Tarjetas{% endblock %}
+{% block contenido %}
+{% include "_personal_menu.html" %}
+<h1>Tarjetas de crédito</h1>
+{% if error %}<div class="aviso"><span class="estado vencida">error</span> {{ error }}</div>{% endif %}
+
+{% if not cuentas %}
+<div class="aviso">No tenés tarjetas cargadas. Creá una cuenta de tipo <strong>tarjeta</strong> en
+  <a href="{{ base }}/cuentas/nueva">Cuentas</a> (por ejemplo "Visa Galicia" con reparto "Solo {{ user.nombre }}").</div>
+{% else %}
+<h2>Resúmenes</h2>
+{% with facturas=resumenes %}{% include "_tabla_facturas.html" %}{% endwith %}
+
+<h2>Cargar un resumen pegando el mail</h2>
+<form class="grid" method="post" action="{{ base }}/personal/tarjetas/mail">
+  <label>Tarjeta
+    <select name="cuenta_id">{% for c in cuentas %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label>
+  <label class="full">Texto del mail del resumen (Galicia, BBVA o Naranja X)
+    <textarea name="texto" rows="6" required placeholder="Copiá y pegá el cuerpo del mail"></textarea></label>
+  <div class="full"><button>Cargar</button>
+    <span class="muted">Si ya estaba el resumen de ese vencimiento, se actualiza.</span></div>
+</form>
+{% endif %}
+{% endblock %}
