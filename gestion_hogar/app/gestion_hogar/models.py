@@ -341,19 +341,26 @@ class DeduccionGanancias(Base):
 
 
 class OperacionInversion(Base):
-    """Compra o venta de un activo (acción, CEDEAR, bono, FCI…) registrada por el usuario."""
+    """Compra, venta o ajuste de un activo (acción, CEDEAR, bono, FCI…) registrado por el usuario.
+
+    El ticker es siempre el de la especie en pesos (GGAL, AAPL, AL30); la moneda es con qué se pagó o cobró.
+    """
 
     __tablename__ = "inversion_operacion"
+    __table_args__ = (UniqueConstraint("usuario_id", "id_origen", name="uq_inversion_origen"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
     fecha: Mapped[date] = mapped_column(Date)
-    tipo: Mapped[str] = mapped_column(String(10))  # compra | venta
+    tipo: Mapped[str] = mapped_column(String(10))  # compra | venta | ajuste (split, dividendo en acciones, canje)
     ticker: Mapped[str] = mapped_column(String(20))
     clase: Mapped[str] = mapped_column(String(10), default="accion")  # accion | cedear | bono | fci | otro
     moneda: Mapped[str] = mapped_column(String(3), default="ARS")  # ARS | USD
     cantidad: Mapped[Decimal] = mapped_column(Numeric(18, 6))
     precio: Mapped[Decimal] = mapped_column(Numeric(18, 6))  # bonos: precio cada 100 nominales
     comision: Mapped[Decimal] = mapped_column(Monto, default=Decimal(0))  # comisión + derechos + IVA
+    # Pesos por dólar (MEP) del día; vacío = se toma de la serie USD_MEP
+    tipo_cambio: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    id_origen: Mapped[str | None] = mapped_column(String(40), nullable=True)  # p. ej. "iol:196727293"
     notas: Mapped[str] = mapped_column(String(200), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
 
