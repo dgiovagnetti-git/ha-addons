@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.8.0 — 2026-12-01
+- Personal → Inversiones: registro de compras y ventas de acciones, CEDEARs, bonos/ON y FCI, en pesos o dólares.
+  Tenencia por precio promedio ponderado, resultado no realizado y realizado por venta, importación por CSV y
+  precios de mercado de BYMA (data912) o cargados a mano. La app no opera: no manda órdenes al broker.
+- Agrega dos tablas (`inversion_operacion`, `inversion_precio`): los datos cargados no cambian.
+
 ## 0.6.0 — 2026-12-01
 - Personal → Ganancias: importa las deducciones desde el PDF del F.572 Web de SiRADIG. Toma el total de cada
   rubro de la sección "Deducciones y desgravaciones" y lo asigna al rubro de la app (indumentaria, alquiler,

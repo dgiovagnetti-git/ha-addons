@@ -340,6 +340,35 @@ class DeduccionGanancias(Base):
     notas: Mapped[str] = mapped_column(String(200), default="")
 
 
+class OperacionInversion(Base):
+    """Compra o venta de un activo (acción, CEDEAR, bono, FCI…) registrada por el usuario."""
+
+    __tablename__ = "inversion_operacion"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
+    fecha: Mapped[date] = mapped_column(Date)
+    tipo: Mapped[str] = mapped_column(String(10))  # compra | venta
+    ticker: Mapped[str] = mapped_column(String(20))
+    clase: Mapped[str] = mapped_column(String(10), default="accion")  # accion | cedear | bono | fci | otro
+    moneda: Mapped[str] = mapped_column(String(3), default="ARS")  # ARS | USD
+    cantidad: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    precio: Mapped[Decimal] = mapped_column(Numeric(18, 6))  # bonos: precio cada 100 nominales
+    comision: Mapped[Decimal] = mapped_column(Monto, default=Decimal(0))  # comisión + derechos + IVA
+    notas: Mapped[str] = mapped_column(String(200), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
+class PrecioActivo(Base):
+    """Último precio conocido de un activo (de mercado o cargado a mano). Es público, no es de un usuario."""
+
+    __tablename__ = "inversion_precio"
+    ticker: Mapped[str] = mapped_column(String(20), primary_key=True)
+    moneda: Mapped[str] = mapped_column(String(3), primary_key=True)
+    precio: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    fecha: Mapped[datetime] = mapped_column(DateTime)
+    fuente: Mapped[str] = mapped_column(String(20), default="manual")  # manual | data912
+
+
 def make_session_factory(db_url: str) -> sessionmaker[Session]:
     engine = create_engine(db_url, connect_args={"check_same_thread": False})
 

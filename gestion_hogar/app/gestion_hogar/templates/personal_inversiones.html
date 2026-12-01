@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block titulo %}Inversiones{% endblock %}
+{% macro dinero(x, moneda) %}{% if x is none %}—{% elif moneda == 'USD' %}{{ (x|monto)|replace('$ ', 'US$ ', 1) }}{% else %}{{ x|monto }}{% endif %}{% endmacro %}
+{% macro cant(x) %}{{ ('{:,.6f}'.format(x)).rstrip('0').rstrip('.').replace(',', 'X').replace('.', ',').replace('X', '.') }}{% endmacro %}
+{% macro pct(x) %}{% if x is none %}—{% else %}<span class="{{ 'ok' if x >= 0 else 'mal' }}">{{ '%+.1f'|format(x) }} %</span>{% endif %}{% endmacro %}
+{% block contenido %}
+{% include "_personal_menu.html" %}
+<h1>Inversiones</h1>
+{% if error %}<div class="aviso"><span class="estado vencida">error</span> {{ error }}</div>{% endif %}
+{% if mensaje %}<div class="aviso">{{ mensaje }}</div>{% endif %}
+
+{% if totales %}
+<div class="tarjetas">
+  {% for m, t in totales.items() %}
+  <div class="tarjeta"><div class="lbl">Valor actual {{ m }}{% if t.sin_precio %} <span class="muted">({{ t.sin_precio }} sin precio)</span>{% endif %}</div><div class="num">{{ dinero(t.valor, m) }}</div></div>
+  <div class="tarjeta"><div class="lbl">Resultado no realizado {{ m }}</div><div class="num {{ 'ok' if t.no_realizado >= 0 else 'mal' }}">{{ dinero(t.no_realizado, m) }}</div></div>
+  <div class="tarjeta"><div class="lbl">Resultado realizado (ventas) {{ m }}</div><div class="num {{ 'ok' if t.realizado >= 0 else 'mal' }}">{{ dinero(t.realizado, m) }}</div></div>
+  {% endfor %}
+</div>
+{% if mep and totales.USD and totales.ARS %}<p class="muted">Total en pesos al MEP ({{ mep|monto }}): {{ (totales.ARS.valor + totales.USD.valor * mep)|monto }}.</p>{% endif %}
+{% endif %}
+
+<h2>Tenencia</h2>
+{% if abiertas %}
+<div class="tabla"><table>
+  <tr><th>Activo</th><th class="num">Cantidad</th><th class="num ocultar-movil">Precio promedio</th><th class="num">Precio actual</th>
+    <th class="num ocultar-movil">Costo</th><th class="num">Valor</th><th class="num">Resultado</th></tr>
+  {% for p in abiertas %}
+  <tr><td><strong>{{ p.ticker }}</strong> <span class="muted">{{ clases[p.clase] }} · {{ p.moneda }}</span></td>
+    <td class="num">{{ cant(p.cantidad) }}</td>
+    <td class="num ocultar-movil">{{ dinero(p.ppp, p.moneda) }}</td>
+    <td class="num">{{ dinero(p.precio, p.moneda) }}{% if p.precio_fecha %}<br><span class="muted">{{ p.precio_fecha|fecha }} · {{ p.precio_fuente }}</span>{% endif %}</td>
+    <td class="num ocultar-movil">{{ dinero(p.costo, p.moneda) }}</td>
+    <td class="num">{{ dinero(p.valor, p.moneda) }}</td>
+    <td class="num">{{ dinero(p.no_realizado, p.moneda) }}<br>{{ pct(p.rendimiento) }}</td></tr>
+  {% endfor %}
+</table></div>
+<form method="post" action="{{ base }}/personal/inversiones/precios" class="acciones">
+  <button class="secundario">Actualizar precios de mercado</button>
+  <span class="muted">Último precio de BYMA (data912, con unos minutos de demora). Los FCI y lo que no cotiza se cargan a mano.</span>
+</form>
+<details><summary>Cargar un precio a mano</summary>
+<form class="grid" method="post" action="{{ base }}/personal/inversiones/precio">
+  <label>Ticker <select name="ticker">{% for p in abiertas %}<option>{{ p.ticker }}</option>{% endfor %}</select></label>
+  <label>Moneda <select name="moneda">{% for m in monedas %}<option>{{ m }}</option>{% endfor %}</select></label>
+  <label>Precio <input name="precio" inputmode="decimal" required placeholder="1.234,56"></label>
+  <div class="full"><button>Guardar precio</button> <span class="muted">Bonos: precio cada 100 nominales. FCI: valor de la cuotaparte.</span></div>
+</form>
+</details>
+{% else %}
+<p class="muted">No tenés tenencias. Cargá tus compras abajo (o importalas todas juntas).</p>
+{% endif %}
+
+<h2>Registrar una operación</h2>
+<form class="grid" method="post" action="{{ base }}/personal/inversiones">
+  <label>Operación <select name="tipo" id="tipo"><option value="compra">Compra</option><option value="venta">Venta</option></select></label>
+  <label>Fecha <input type="date" name="fecha" id="fecha" value="{{ hoy.isoformat() }}" required></label>
+  <label>Ticker <input name="ticker" id="ticker" required placeholder="GGAL, AAPL, AL30…" autocapitalize="characters"></label>
+  <label>Tipo de activo <select name="clase" id="clase">{% for k, n in clases.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+  <label>Moneda <select name="moneda" id="moneda">{% for m in monedas %}<option>{{ m }}</option>{% endfor %}</select></label>
+  <label>Cantidad <input name="cantidad" id="cantidad" inputmode="decimal" required placeholder="Nominales o cuotapartes"></label>
+  <label>Precio unitario <input name="precio" id="precio" inputmode="decimal" required placeholder="Bonos: cada 100 VN"></label>
+  <label>Comisiones y derechos <input name="comision" id="comision" inputmode="decimal" placeholder="0"></label>
+  <label class="full">Nota <input name="notas" id="notas" placeholder="Opcional (broker, motivo…)"></label>
+  <div class="full"><button>Registrar</button>
+    <span class="muted">Solo se registra acá: la app no manda órdenes al broker. El costo se calcula por precio promedio ponderado.</span></div>
+</form>
+
+<details {{ 'open' if csv_texto }}><summary>Importar varias operaciones (CSV)</summary>
+<form class="grid" method="post" action="{{ base }}/personal/inversiones/importar">
+  <label class="full">Una operación por línea: <code>fecha;tipo;ticker;clase;moneda;cantidad;precio;comision</code>
+    <textarea name="texto" rows="6" required placeholder="2026-03-10;compra;GGAL;accion;ARS;100;5.200,50;1.500
+2026-05-02;venta;GGAL;accion;ARS;40;6.100;800">{{ csv_texto }}</textarea></label>
+  <div class="full"><button>Importar</button>
+    <span class="muted">Separador ; , o tabulación. Fecha AAAA-MM-DD o DD/MM/AAAA. Tipo compra/venta. Clase: {{ clases.keys()|join(', ') }}. Si falla una fila, no se importa ninguna.</span></div>
+</form>
+</details>
+
+{% if ventas %}
+<h2>Ventas y resultado realizado</h2>
+<div class="tabla"><table>
+  <tr><th>Fecha</th><th>Activo</th><th class="num">Cantidad</th><th class="num ocultar-movil">Costo</th><th class="num">Cobrado</th><th class="num">Resultado</th></tr>
+  {% for p, v in ventas %}
+  <tr><td>{{ v.fecha|fecha }}</td><td>{{ p.ticker }} <span class="muted">{{ p.moneda }}</span></td><td class="num">{{ cant(v.cantidad) }}</td>
+    <td class="num ocultar-movil">{{ dinero(v.costo, p.moneda) }}</td><td class="num">{{ dinero(v.cobrado, p.moneda) }}</td>
+    <td class="num {{ 'ok' if v.resultado >= 0 else 'mal' }}">{{ dinero(v.resultado, p.moneda) }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+
+{% if ops %}
+<h2>Operaciones</h2>
+<div class="tabla"><table>
+  <tr><th>Fecha</th><th>Operación</th><th>Activo</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num ocultar-movil">Comisión</th><th></th></tr>
+  {% for o in ops %}
+  <tr><td>{{ o.fecha|fecha }}</td><td>{{ o.tipo|capitalize }}</td>
+    <td>{{ o.ticker }} <span class="muted">{{ o.moneda }}</span>{% if o.notas %}<br><span class="muted">{{ o.notas }}</span>{% endif %}</td>
+    <td class="num">{{ cant(o.cantidad) }}</td><td class="num">{{ dinero(o.precio, o.moneda) }}</td>
+    <td class="num ocultar-movil">{{ dinero(o.comision, o.moneda) }}</td>
+    <td><form method="post" action="{{ base }}/personal/inversiones/{{ o.id }}/borrar" class="inline"><button class="peligro">Borrar</button></form></td></tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

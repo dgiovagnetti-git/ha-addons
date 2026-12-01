@@ -78,6 +78,20 @@ entrega en tu casilla de siempre. En la próxima lectura, la app:
 Si no encuentra una sola factura, el comprobante queda en "Correo → Para asignar", donde elegís la factura. También
 podés subir ahí un comprobante a mano, o seguir usando "Pagar" en cada factura.
 
+## Inversiones (versión 0.8)
+
+En "Personal → Inversiones" registrás las compras y ventas de acciones, CEDEARs, bonos, ON y FCI, en pesos o en
+dólares. **La app solo registra: no se conecta a tu broker ni manda órdenes.**
+
+- Cada operación lleva fecha, ticker, cantidad, precio unitario y comisiones (comisión + derechos + IVA). Los bonos
+  se cargan con el precio cada 100 nominales, como cotizan.
+- La tenencia y el costo se calculan por precio promedio ponderado. Las comisiones de compra suman al costo y las
+  de venta restan a lo cobrado. No deja vender más de lo que tenías a esa fecha.
+- "Actualizar precios de mercado" trae el último precio de BYMA desde data912 (público, sin clave, con demora). Para
+  una tenencia en dólares busca la especie D (AL30D, GGALD…). Los FCI y lo que no aparezca se cargan a mano.
+- Se ve el valor actual, el resultado no realizado (con %) y el realizado de cada venta, separados por moneda.
+- Para cargar muchas juntas, pegá un CSV: `fecha;tipo;ticker;clase;moneda;cantidad;precio;comision`.
+
 ## Usuarios
 
 La app no tiene usuarios ni contraseñas propios: usa los de Home Assistant. Para que otra persona la use, creale un
