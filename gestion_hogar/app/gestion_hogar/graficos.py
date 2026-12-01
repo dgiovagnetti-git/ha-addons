@@ -20,6 +20,8 @@ class Linea:
 
 def _abreviar(v: float) -> str:
     a = abs(v)
+    if a < 0.05:
+        return "0"
     if a >= 1_000_000:
         return f"{v / 1_000_000:.1f} M".replace(".", ",")
     if a >= 10_000:

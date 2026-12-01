@@ -23,5 +23,5 @@
   {% if cuenta %}<label>Activa <input type="checkbox" name="activa" value="1" {{ 'checked' if cuenta.activa }}></label>{% endif %}
   <div class="full"><button>Guardar</button></div>
 </form>
-{% if cuenta %}<div class="acciones"><a class="boton secundario" href="{{ base }}/facturas/nueva?cuenta={{ cuenta.id }}">Cargar factura de esta cuenta</a></div>{% endif %}
+{% if cuenta %}<div class="acciones"><a class="boton secundario" href="{{ base }}/cuentas/{{ cuenta.id }}">Volver a la cuenta</a></div>{% endif %}
 {% endblock %}
