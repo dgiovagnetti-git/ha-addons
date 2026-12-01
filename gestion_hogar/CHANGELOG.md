@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.5.0 — 2026-12-01
+- Personal → Ganancias: estimación anual del impuesto con las tablas de ARCA (julio–diciembre 2026), proyección de
+  los meses que faltan y del SAC de diciembre, comparación con lo retenido en los recibos, deducciones de SiRADIG
+  con su porcentaje y tope, conceptos exentos y cargas de familia.
+- La página Personal muestra accesos directos a Recibos, Ganancias, Gráficos y Tarjetas.
+- Agrega dos tablas (`ganancias_config`, `deduccion_ganancias`).
+
 ## 0.4.0 — 2026-12-01
 - Comprobantes de pago: los que mandás a tu dirección con +hogar (por ejemplo desde "Compartir" de Mercado Pago) o
   subís en "Correo" se leen (PDF, texto o imagen con OCR), se asignan a la factura pendiente del mismo monto y la

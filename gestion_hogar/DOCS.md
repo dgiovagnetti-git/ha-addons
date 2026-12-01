@@ -28,6 +28,11 @@ Sección privada de cada usuario, en "Personal" del menú. Nadie más ve lo que 
 - **Gráficos:** sueldo básico (llevado a 30 días) contra inflación, sueldo neto nominal y real, sueldo en
   dólares MEP, y dólar oficial, MEP y blue del último año.
 
+- **Ganancias:** estima el impuesto anual con tus recibos (proyecta los meses que faltan y el SAC de
+  diciembre), lo compara con lo que ya te retuvieron y muestra cuánto baja el impuesto cada deducción. Cargás
+  los gastos de SiRADIG (alquiler, prepaga, indumentaria, etc.) y la app aplica porcentaje y tope. Si un
+  concepto del recibo no paga Ganancias (un bono exento, por ejemplo), marcalo en "Tus datos".
+
 Cotizaciones del dólar: ArgentinaDatos (`api.argentinadatos.com`), valor de venta, una vez por día.
 
 ## Facturas por mail (versión 0.3)

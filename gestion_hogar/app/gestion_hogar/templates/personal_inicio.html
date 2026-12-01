@@ -11,6 +11,16 @@
     <div class="num">{{ mep|monto if mep else '—' }}</div></div>
 </div>
 
+{% if not ultimo %}
+<div class="aviso">Empezá subiendo tus recibos de sueldo en <a href="{{ base }}/personal/recibos">Recibos</a>: con eso se arman los gráficos y la estimación de Ganancias.</div>
+{% endif %}
+<div class="accesos">
+  <a class="acceso" href="{{ base }}/personal/recibos"><strong>Recibos</strong><span>Subí tus PDF y mirá el detalle por mes</span></a>
+  <a class="acceso" href="{{ base }}/personal/ganancias"><strong>Ganancias</strong><span>Cuánto te van a retener y qué conviene deducir</span></a>
+  <a class="acceso" href="{{ base }}/personal/graficos"><strong>Gráficos</strong><span>Sueldo vs inflación, en dólares, y dólar oficial/MEP/blue</span></a>
+  <a class="acceso" href="{{ base }}/personal/tarjetas"><strong>Tarjetas</strong><span>Vencimientos y totales de tus resúmenes</span></a>
+</div>
+
 <h2>Próximos vencimientos de tarjetas</h2>
 {% if abiertos %}
 {% with facturas=abiertos %}{% include "_tabla_facturas.html" %}{% endwith %}
