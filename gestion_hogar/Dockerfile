@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/gestion_hogar ./gestion_hogar
 
-# Solo escucha en el puerto de ingress; el acceso lo controla el Supervisor de HA
+# Solo escucha en el puerto de ingress; el acceso lo controla el Supervisor de HA.
+# Sin --proxy-headers: la app tiene que ver la IP del Supervisor (172.30.32.2), no la del navegador.
 EXPOSE 8099
-CMD ["uvicorn", "gestion_hogar.main:crear_app", "--factory", "--host", "0.0.0.0", "--port", "8099", "--proxy-headers", "--forwarded-allow-ips", "172.30.32.2"]
+CMD ["uvicorn", "gestion_hogar.main:crear_app", "--factory", "--host", "0.0.0.0", "--port", "8099", "--no-proxy-headers"]
