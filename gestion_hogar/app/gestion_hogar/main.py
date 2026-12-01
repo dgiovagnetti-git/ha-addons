@@ -22,6 +22,7 @@ from .alquiler import proyectar
 from .config import Settings, load_settings
 from .indices import cargar_serie, sumar_meses
 from .correo import crear_router as crear_router_correo
+from .inversiones import crear_router as crear_router_inversiones
 from .graficos import Linea, lineas_svg
 from .personal import crear_router as crear_router_personal
 from .resumen_cuenta import fecha_periodo, importe, pagada_tarde, periodo_de, resumir
@@ -600,6 +601,9 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
     ))
     app.include_router(crear_router_personal(
+        settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
+    ))
+    app.include_router(crear_router_inversiones(
         settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
     ))
 

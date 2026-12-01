@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 URL = "https://api.argentinadatos.com/v1/cotizaciones/dolares/{casa}"
 CASAS = {"USD_OFICIAL": "oficial", "USD_MEP": "bolsa", "USD_BLUE": "blue"}
 NOMBRES = {"USD_OFICIAL": "Oficial", "USD_MEP": "MEP", "USD_BLUE": "Blue"}
-DESDE = date(2024, 1, 1)
+DESDE = date(2018, 10, 1)  # el MEP de ArgentinaDatos arranca a fines de 2018
 
 
 def parsear(datos: list[dict], desde: date) -> list[tuple[date, Decimal]]:
@@ -44,8 +44,12 @@ def actualizar_dolar(session: Session, client: httpx.Client | None = None) -> di
     try:
         for indice, casa in CASAS.items():
             try:
-                ultima = session.scalar(select(func.max(IndiceValor.fecha)).where(IndiceValor.indice == indice))
-                desde = (ultima - timedelta(days=7)) if ultima else DESDE
+                primera, ultima = session.execute(
+                    select(func.min(IndiceValor.fecha), func.max(IndiceValor.fecha)).where(IndiceValor.indice == indice)
+                ).one()
+                # Si falta historia vieja (instalaciones que bajaban desde 2024), se completa todo
+                completo = primera is None or primera > DESDE + timedelta(days=60)
+                desde = DESDE if completo else ultima - timedelta(days=7)
                 r = client.get(URL.format(casa=casa))
                 r.raise_for_status()
                 nuevos = 0

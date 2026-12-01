@@ -10,6 +10,14 @@
 - Nueva tipografía (Atkinson Hyperlegible Next, licencia OFL, incluida en el add-on: no se descarga de internet),
   colores nuevos en modo claro y oscuro, botones y campos más grandes para el dedo, gráficos más legibles.
 - Sin cambios en la base de datos.
+## 0.8.0 — 2026-12-01
+- Personal → Inversiones: compras, ventas y ajustes (split, dividendo en acciones, canje) de acciones, CEDEARs,
+  bonos/ON y FCI. Cada activo es uno solo aunque se compre en dólares y se venda en pesos; la tenencia y el
+  resultado (no realizado y por venta) se ven en pesos y en dólares MEP, con el MEP del día de cada operación.
+  Importación de un CSV (archivo o texto) que no duplica lo ya cargado, y precios de BYMA (data912) o a mano.
+  La app no opera: no manda órdenes al broker.
+- La serie del dólar se baja desde 2018 (antes desde 2024): la primera actualización completa lo que falte.
+- Agrega dos tablas (`inversion_operacion`, `inversion_precio`): los datos cargados no cambian.
 
 ## 0.7.0 — 2026-12-01
 - Página por cuenta (Cuentas → elegí una, por ejemplo "Ecogas · Barros Pasos"): todas sus facturas con fecha de
