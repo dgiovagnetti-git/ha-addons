@@ -94,6 +94,9 @@ En "Personal → Inversiones" registrás compras, ventas y ajustes de acciones, 
 - Ajuste: split, cambio de ratio de CEDEAR, dividendo en acciones o canje. Suma (o resta) cantidad sin plata y
   el costo total no cambia.
 - Bonos y ON van con el precio cada 100 nominales, como cotizan.
+- Dividendo, renta y amortización: el monto neto cobrado va en "precio" (negativo si es un cargo o retención).
+  Dividendos y rentas suman al resultado total y se ven por año; una amortización devuelve capital y baja el
+  costo del bono.
 - "Actualizar precios de mercado" trae el último precio en pesos de BYMA desde data912 (público, sin clave, con
   demora). Los FCI y lo que no aparezca se cargan a mano.
 - Importar: subí un CSV (o pegalo) con `fecha;tipo;ticker;clase;moneda;cantidad;precio;comision;tipo_cambio;id_origen;notas`.
