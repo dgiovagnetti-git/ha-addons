@@ -11,11 +11,53 @@ cada factura en tu cuenta que corresponde. Solo lee: no marca nada como leído n
 <div class="aviso">
   {% if resultado.error %}<span class="estado vencida">error</span> {{ resultado.error }}
   {% else %}Mails nuevos: {{ resultado.leidos }} · facturas cargadas: {{ resultado.facturas }} ·
-  pagos anotados: {{ resultado.pagos }} · sin cuenta: {{ resultado.sin_cuenta }}{% endif %}
+  pagos anotados: {{ resultado.pagos }} · comprobantes para asignar: {{ resultado.comprobantes }} ·
+  sin cuenta: {{ resultado.sin_cuenta }}{% endif %}
 </div>
 {% endif %}
 {% if cfg and cfg.ultimo_error and not resultado %}
 <div class="aviso"><span class="estado vencida">error</span> Última lectura: {{ cfg.ultimo_error }}</div>
+{% endif %}
+
+{% if aviso %}<div class="aviso">{{ aviso }}</div>{% endif %}
+
+<h2>Comprobantes de pago</h2>
+<p class="muted">Desde Mercado Pago (o el homebanking) tocá <strong>Compartir → Gmail</strong> y mandá el comprobante a
+{% if cfg and cfg.direccion_comprobantes %}<strong>{{ cfg.direccion_comprobantes }}</strong>{% else %}tu dirección con
+<strong>+hogar</strong> antes de la arroba (cargá primero tu casilla abajo){% endif %}. Gmail lo deja en tu casilla de
+siempre; la app lee el monto y lo asigna a la factura pendiente que coincide, que queda pagada con el comprobante
+adjunto. También lo podés subir acá:</p>
+<form method="post" action="{{ base }}/correo/comprobante" enctype="multipart/form-data" class="acciones">
+  <input type="file" name="archivo" accept="image/*,application/pdf" required>
+  <button>Subir comprobante</button>
+</form>
+{% if not hay_ocr %}<p class="muted">Sin OCR instalado: las imágenes quedan para asignar a mano.</p>{% endif %}
+
+{% if comprobantes %}
+<h3>Para asignar</h3>
+<div class="tabla">
+<table>
+  <thead><tr><th>Fecha</th><th>Comprobante</th><th>Factura</th><th></th></tr></thead>
+  <tbody>
+  {% for c in comprobantes %}
+    <tr>
+      <td>{{ c.fecha.strftime('%d/%m/%Y') if c.fecha else '' }}</td>
+      <td>{% if c.archivo %}<a href="{{ base }}/correo/comprobante/{{ c.id }}/archivo" target="_blank">ver</a>{% endif %}
+        <div class="muted">{{ c.motivo }}</div></td>
+      <td>
+        <form method="post" action="{{ base }}/correo/comprobante/{{ c.id }}/asignar" class="acciones">
+          <select name="factura_id" required>
+            {% for f in facturas_pend %}<option value="{{ f.id }}">{{ f.vencimiento.strftime('%d/%m') }} · {{ f.cuenta.nombre }} · {{ f.monto_vigente(hoy)|monto }}</option>{% endfor %}
+          </select>
+          <button>Asignar</button>
+        </form>
+      </td>
+      <td><form method="post" action="{{ base }}/correo/comprobante/{{ c.id }}/borrar" class="inline"><button class="secundario">Descartar</button></form></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
 {% endif %}
 
 <h2>Mi casilla</h2>
@@ -63,7 +105,7 @@ de EPEC. Los mails que no encuentran cuenta aparecen abajo como "sin cuenta" y s
       <td>{{ m.fecha.strftime('%d/%m/%Y') if m.fecha else '' }}</td>
       <td>{% if m.factura_id %}<a href="{{ base }}/facturas/{{ m.factura_id }}">{{ m.asunto }}</a>{% else %}{{ m.asunto }}{% endif %}
         <div class="muted">{{ m.remitente }}</div></td>
-      <td><span class="estado {{ {'factura': 'pagada', 'pago': 'pagada', 'repetido': 'pendiente', 'sin_cuenta': 'vencida', 'error': 'vencida'}.get(m.resultado, '') }}">{{ m.resultado|replace('_', ' ') }}</span></td>
+      <td><span class="estado {{ {'factura': 'pagada', 'pago': 'pagada', 'comprobante': 'pendiente', 'repetido': 'pendiente', 'sin_cuenta': 'vencida', 'error': 'vencida'}.get(m.resultado, '') }}">{{ m.resultado|replace('_', ' ') }}</span></td>
       <td class="ocultar-movil">{{ m.detalle }}</td>
     </tr>
   {% else %}

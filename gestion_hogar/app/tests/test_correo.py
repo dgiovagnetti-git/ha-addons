@@ -162,7 +162,7 @@ def test_lectura_completa(entorno):
         return iter([m for m in extraidos if m.message_id not in ya])
 
     res = correo.leer_casilla(db, s, cfg, date(2026, 12, 1), buscar=buscar)
-    assert res == {"leidos": 6, "facturas": 5, "pagos": 0, "sin_cuenta": 0}
+    assert res == {"leidos": 6, "facturas": 5, "pagos": 0, "comprobantes": 0, "sin_cuenta": 0}
     facturas = {f.cuenta.proveedor: f for f in db.query(Factura).all()}
     assert facturas["Ecogas"].cuenta.numero == "11112222" and facturas["Ecogas"].monto == Decimal("12345.67")
     assert facturas["EPEC"].vencimiento == date(2026, 12, 20)
@@ -284,3 +284,111 @@ def test_configurar_casilla(entorno):
     assert cfg.password == "abcdefghijklmnop" and cfg.dias == 30
     r = client.get("/correo", headers=ANA)
     assert "abcdefghijklmnop" not in r.text  # la contraseña nunca vuelve a la página
+
+
+# ---------- comprobantes de pago ----------
+
+# Texto como lo devuelve el OCR de un comprobante de Mercado Pago (datos inventados)
+COMPROBANTE_OCR = """mercado
+pago
+Comprobante de pago
+28/noviembre/2026 a las 10:15.
+$ 12.345**
+Ecogas Centro
+N.? de operación de Mercado Pago
+111222333444
+Número de cuenta
+11112222
+Vencimiento
+15/dic/2026
+Medio de pago
+Dinero disponible
+COMPROBANTE DE PAGO DE
+M04 ECOGAS CENTRO
+99887766 $$$$$$$$12345,67
+"""
+
+
+def test_leer_texto_comprobante():
+    from gestion_hogar import comprobantes as cp
+    d = cp.leer_texto(COMPROBANTE_OCR)
+    assert Decimal("12345.67") in d.montos and "11112222" in d.numeros
+    assert date(2026, 12, 15) in d.fechas and d.fechas[0] == date(2026, 11, 28)
+    assert d.mercado_pago
+
+
+def _factura(db, proveedor, monto, venc, numero=None):
+    c = db.query(Cuenta).filter_by(proveedor=proveedor, **({"numero": numero} if numero else {})).first()
+    f = Factura(cuenta_id=c.id, periodo=f"{venc:%Y-%m}", vencimiento=venc, monto=Decimal(monto))
+    db.add(f)
+    db.commit()
+    return f
+
+
+def test_comprobante_por_mail_con_imagen(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    from gestion_hogar import comprobantes as cp
+    monkeypatch.setattr(cp, "ocr", lambda datos, ext=".png": COMPROBANTE_OCR)
+    hoy = date.today()
+    f1 = _factura(db, "Ecogas", "12345.67", hoy, numero="11112222")
+    _factura(db, "Ecogas", "12345.67", hoy, numero="99998888")  # mismo monto, otra cuenta: decide el número
+    m = mensaje("ana@example.com", "comprobante.png", "", html=False, para="ana+hogar@example.com")
+    m.add_attachment(b"\x89PNG falso", maintype="image", subtype="png", filename="comprobante.png")
+    mail = correo.extraer(m)
+    assert mail.adjuntos == [(".png", b"\x89PNG falso")]
+    res = correo.leer_casilla(db, s, cfg, hoy, buscar=lambda *a: iter([mail]))
+    assert res["pagos"] == 1
+    db.refresh(f1)
+    pago = f1.pagos[0]
+    assert f1.pagada and pago.medio == "Mercado Pago" and pago.fecha == date(2026, 11, 28)
+    assert (s.archivos_dir / pago.comprobante).read_bytes() == b"\x89PNG falso"
+
+
+def test_comprobante_sin_factura_queda_para_asignar(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    from gestion_hogar import comprobantes as cp
+    from gestion_hogar.models import ComprobantePendiente
+    monkeypatch.setattr(cp, "ocr", lambda datos, ext=".png": "Comprobante de pago\n$$$$777,00")
+    hoy = date.today()
+    f = _factura(db, "EPEC", "800.00", hoy)
+    r = client.post("/correo/comprobante", files={"archivo": ("pago.jpg", b"jpg", "image/jpeg")}, headers=ANA)
+    assert r.status_code == 200 and "Ninguna factura pendiente tiene ese monto" in r.text
+    c = db.query(ComprobantePendiente).one()
+    assert client.get(f"/correo/comprobante/{c.id}/archivo", headers=ANA).content == b"jpg"
+    r = client.post(f"/correo/comprobante/{c.id}/asignar", data={"factura_id": f.id}, headers=ANA)
+    assert r.status_code == 303
+    db.expire_all()
+    assert db.get(Factura, f.id).pagada and db.query(ComprobantePendiente).count() == 0
+
+
+def test_comprobante_subido_se_asigna_solo(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    from gestion_hogar import comprobantes as cp
+    monkeypatch.setattr(cp, "ocr", lambda datos, ext=".png": COMPROBANTE_OCR)
+    f = _factura(db, "Ecogas", "12345.67", date.today(), numero="11112222")
+    r = client.post("/correo/comprobante", files={"archivo": ("c.png", b"png", "image/png")}, headers=ANA)
+    assert "asignado a Ecogas" in r.text
+    db.expire_all()
+    assert db.get(Factura, f.id).pagada
+
+
+def test_direccion_comprobantes():
+    assert CorreoConfig(usuario="Ana.Perez@gmail.com").direccion_comprobantes == "ana.perez+hogar@gmail.com"
+    assert CorreoConfig(usuario="").direccion_comprobantes == ""
+
+
+@pytest.mark.skipif(not __import__("shutil").which("tesseract"), reason="sin tesseract")
+def test_ocr_real():
+    from PIL import Image, ImageDraw, ImageFont
+    from gestion_hogar import comprobantes as cp
+    import io
+    img = Image.new("RGB", (900, 300), "white")
+    try:
+        fuente = ImageFont.load_default(size=40)
+    except TypeError:  # Pillow viejo
+        fuente = ImageFont.load_default()
+    ImageDraw.Draw(img).text((20, 40), "Comprobante de pago\n$$$$12345,67", fill="black", font=fuente)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    texto = cp.ocr(buf.getvalue(), ".png")
+    assert Decimal("12345.67") in cp.leer_texto(texto).montos

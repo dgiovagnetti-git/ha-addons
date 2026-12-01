@@ -229,6 +229,12 @@ class CorreoConfig(Base):
     ultimo_error: Mapped[str] = mapped_column(Text, default="")
 
     @property
+    def direccion_comprobantes(self) -> str:
+        """Tu dirección con +hogar (usuario+hogar@dominio): lo que llega ahí se toma como comprobante de pago."""
+        local, _, dominio = (self.usuario or "").strip().lower().partition("@")
+        return f"{local.split('+')[0]}+hogar@{dominio}" if local and dominio else ""
+
+    @property
     def cedulones(self) -> list[str]:
         return [x.strip().lower() for x in (self.remitentes_cedulon or "").split(",") if x.strip()]
 
@@ -249,6 +255,20 @@ class MailLeido(Base):
     detalle: Mapped[str] = mapped_column(Text, default="")
     factura_id: Mapped[int | None] = mapped_column(ForeignKey("factura.id"), nullable=True)
     leido: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
+class ComprobantePendiente(Base):
+    """Comprobante de pago que llegó (por mail o subido) y todavía no se asignó a una factura."""
+
+    __tablename__ = "comprobante_pendiente"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
+    archivo: Mapped[str] = mapped_column(String(255), default="")
+    asunto: Mapped[str] = mapped_column(String(300), default="")
+    fecha: Mapped[date | None] = mapped_column(Date, nullable=True)
+    texto: Mapped[str] = mapped_column(Text, default="")
+    motivo: Mapped[str] = mapped_column(Text, default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
 
 
 # ---------- finanzas personales (cada fila es de un usuario y solo la ve él) ----------
