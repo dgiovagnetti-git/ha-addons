@@ -167,6 +167,9 @@ def correr_tareas(session_factory, settings: Settings) -> dict:
     with session_factory() as s:
         res["indices"] = actualizar_indices(s)
         res["dolar"] = actualizar_dolar(s)
+        from .correo import leer_todas  # import tardío: correo usa funciones de este módulo
+
+        res["correo"] = leer_todas(s, settings, hoy)
         res["gastos_generados"] = generar_gastos(s, hoy)
         res["avisos"] = enviar_avisos(s, settings, hoy)
     log.info("Tareas diarias: %s", res)

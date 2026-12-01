@@ -14,7 +14,6 @@ Facturas, vencimientos, comprobantes y alquileres del hogar, dentro de Home Assi
 - **Avisos** al celular unos días antes de cada vencimiento (por defecto 5 y 1 días) y el día que vence.
 - **Importar** la hoja de gastos del Excel (una fila por mes, una columna por concepto).
 
-Todavía no lee el mail ni los portales: eso viene en la versión siguiente.
 
 ## Personal (versión 0.2)
 
@@ -30,6 +29,34 @@ Sección privada de cada usuario, en "Personal" del menú. Nadie más ve lo que 
   dólares MEP, y dólar oficial, MEP y blue del último año.
 
 Cotizaciones del dólar: ArgentinaDatos (`api.argentinadatos.com`), valor de venta, una vez por día.
+
+## Facturas por mail (versión 0.3)
+
+En "Correo" cada persona puede cargar su casilla. Para Gmail:
+
+1. Activá la verificación en dos pasos de tu cuenta de Google.
+2. Creá una **contraseña de aplicación** (cuenta de Google → Seguridad → Contraseñas de aplicaciones).
+3. En la app: servidor `imap.gmail.com`, puerto `993`, tu dirección y esa contraseña.
+
+Una vez por día (a la hora de las tareas) y con el botón "Leer ahora", la app busca en los últimos días los mails de:
+
+| Remitente | Qué carga |
+|---|---|
+| Ecogas (`factura_digital@ecogas.com.ar`) | total y vencimiento; la cuenta se reconoce por el n.º de cuenta |
+| EPEC (`avisos@oficinaepec.com.ar`) | aviso de vencimiento (saldo y vencimiento) y aviso de pago, que se anota en la factura pendiente del mismo monto; la cuenta se reconoce por el contrato o el alias |
+| ConsorcioAbierto | 1.º y 2.º vencimiento con sus montos y el link al cupón; la cuenta se reconoce por la unidad o el consorcio |
+| Cedulón de expensas en PDF (los remitentes los cargás vos en "Correo") | lee el cedulón adjunto (1.º y 2.º vencimiento) y lo guarda con la factura; la cuenta se reconoce por la cuenta corriente |
+| Galicia, BBVA, Naranja X | resumen de tarjeta (vencimiento, total, saldo en dólares, pago mínimo) |
+
+Para que encuentre la cuenta, el proveedor o el alias de la cuenta tiene que decir "Ecogas", "EPEC", "expensas" o
+"consorcio", "Galicia", "BBVA" o "Naranja". Si hay más de una cuenta del mismo proveedor, cargá en "Número" el dato
+que trae el mail. Los mails que no encuentran cuenta quedan como "sin cuenta" y se reintentan en cada lectura.
+
+Naranja X: si a tu casilla llegan resúmenes de otra persona, poné la dirección a la que te llega el tuyo y la app lee
+solo esos. Vacío = no lee Naranja.
+
+La app solo lee: no marca mails como leídos, no los mueve ni los borra. La contraseña de aplicación queda en la base
+del add-on (en `/data`, que entra en los backups de Home Assistant) y no se muestra nunca en la página.
 
 ## Usuarios
 
@@ -48,7 +75,7 @@ aparece en la app y ya se pueden armar repartos compartidos.
 ## Datos y backups
 
 Todo queda en la carpeta `/data` del add-on (base SQLite y archivos adjuntos), que entra en los backups de
-Home Assistant. No guarda claves de bancos ni de portales.
+Home Assistant. No guarda claves de bancos ni de portales; sí la contraseña de aplicación del mail, si la cargás.
 
 ## Fuentes de índices
 

@@ -208,6 +208,49 @@ class AvisoEnviado(Base):
     enviado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
 
 
+class CorreoConfig(Base):
+    """Casilla de mail (IMAP) de un usuario, para leer facturas que llegan por mail."""
+
+    __tablename__ = "correo_config"
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    servidor: Mapped[str] = mapped_column(String(120), default="imap.gmail.com")
+    puerto: Mapped[int] = mapped_column(default=993)
+    usuario: Mapped[str] = mapped_column(String(200), default="")
+    # Contraseña de aplicación. Queda en la base de /data, que solo ve el add-on (y los backups de HA).
+    password: Mapped[str] = mapped_column(String(200), default="")
+    carpeta: Mapped[str] = mapped_column(String(120), default="INBOX")
+    dias: Mapped[int] = mapped_column(default=45)
+    # Naranja X: solo se leen los resúmenes dirigidos a esta dirección (a la casilla pueden llegar de otra titular)
+    destinatario_naranja: Mapped[str] = mapped_column(String(200), default="")
+    # Direcciones que mandan el cedulón de expensas en PDF, separadas por coma
+    remitentes_cedulon: Mapped[str] = mapped_column(String(500), default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    ultima_lectura: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ultimo_error: Mapped[str] = mapped_column(Text, default="")
+
+    @property
+    def cedulones(self) -> list[str]:
+        return [x.strip().lower() for x in (self.remitentes_cedulon or "").split(",") if x.strip()]
+
+
+class MailLeido(Base):
+    """Cada mail reconocido que se leyó, con lo que se hizo. Evita cargar dos veces la misma factura."""
+
+    __tablename__ = "mail_leido"
+    __table_args__ = (UniqueConstraint("usuario_id", "message_id", name="uq_mail_leido"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
+    message_id: Mapped[str] = mapped_column(String(300))
+    fecha: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    remitente: Mapped[str] = mapped_column(String(200), default="")
+    asunto: Mapped[str] = mapped_column(String(300), default="")
+    # factura | pago | repetido | sin_cuenta | sin_factura | ignorado | error
+    resultado: Mapped[str] = mapped_column(String(20))
+    detalle: Mapped[str] = mapped_column(Text, default="")
+    factura_id: Mapped[int | None] = mapped_column(ForeignKey("factura.id"), nullable=True)
+    leido: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
 # ---------- finanzas personales (cada fila es de un usuario y solo la ve él) ----------
 
 
