@@ -214,7 +214,7 @@ def test_todas_las_paginas_cargan(entorno):
                  "/repartos", "/fijos", "/alquileres", "/importar", "/perfil"]:
         r = client.get(ruta, headers=ANA)
         assert r.status_code == 200, ruta
-        assert 'href="/api/hassio_ingress/abc/static/style.css"' in r.text
+        assert 'href="/api/hassio_ingress/abc/static/style.css?v=' in r.text
 
 
 # ---------- página por cuenta ----------

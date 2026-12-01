@@ -8,8 +8,8 @@
   {% for f in facturas %}
     {% set est = f.estado(hoy) %}
     <tr>
-      <td>{{ f.proximo_vencimiento(hoy)|fecha }}</td>
-      <td><a href="{{ base }}/facturas/{{ f.id }}">{{ f.cuenta.nombre }}</a>
+      <td class="nowrap">{{ f.proximo_vencimiento(hoy)|fecha }}</td>
+      <td class="t-titulo"><a href="{{ base }}/facturas/{{ f.id }}">{{ f.cuenta.nombre }}</a>
         {% if f.archivo %}<span class="muted" title="Tiene factura adjunta">📎</span>{% endif %}</td>
       <td class="ocultar-movil">{{ f.periodo }}</td>
       <td class="num">{{ f.monto_vigente(hoy)|monto }}</td>

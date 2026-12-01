@@ -235,7 +235,7 @@ def test_graficos_con_datos(entorno):
         db.commit()
     r = client.get("/personal/graficos", headers=ANA)
     assert r.status_code == 200
-    assert r.text.count("<svg") == 5
+    assert r.text.count('class="grafico"') == 5
     assert "Inflación acumulada vs aumento acumulado" in r.text
     assert "20.0 %" in r.text  # básico: 1.000.000 → 1.200.000
 

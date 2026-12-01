@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% block titulo %}Inicio{% endblock %}
 {% block contenido %}
+{% set meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'] %}
 <h1>Hola, {{ user.nombre }}</h1>
-<div class="tarjetas">
-  <div class="tarjeta"><div class="lbl">Total de {{ periodo }}</div><div class="num">{{ total_mes|monto }}</div></div>
-  <div class="tarjeta"><div class="lbl">Mi parte del mes</div><div class="num">{{ mi_parte|monto }}</div></div>
-  <div class="tarjeta"><div class="lbl">Falta pagar este mes</div><div class="num">{{ pendiente_mes|monto }}</div></div>
-  <div class="tarjeta"><div class="lbl">Vencidas sin pagar</div><div class="num">{{ vencidas|length }}</div></div>
-</div>
+<section class="resumen{{ ' con-vencidas' if vencidas }}" aria-label="Resumen de {{ meses[hoy.month - 1] }}">
+  <div class="principal">
+    <div class="lbl">Falta pagar en {{ meses[hoy.month - 1] }}</div>
+    <div class="num">{{ pendiente_mes|monto }}</div>
+    {% if vencidas %}<div class="lbl"><span class="mal">{{ vencidas|length }} {{ 'factura vencida' if vencidas|length == 1 else 'facturas vencidas' }} sin pagar</span></div>
+    {% elif proximas %}<div class="lbl">Próximo vencimiento: {{ proximas[0].proximo_vencimiento(hoy)|fecha }}</div>{% endif %}
+  </div>
+  <div class="otros">
+    <div><span class="muted">Total del mes</span><b>{{ total_mes|monto }}</b></div>
+    <div><span class="muted">Mi parte</span><b>{{ mi_parte|monto }}</b></div>
+    <div><span class="muted">Vencidas sin pagar</span><b class="{{ 'mal' if vencidas }}">{{ vencidas|length }}</b></div>
+  </div>
+</section>
 
 {% if vencidas %}
 <h2>Vencidas</h2>

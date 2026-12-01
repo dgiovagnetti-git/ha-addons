@@ -1,6 +1,21 @@
 {% extends "base.html" %}
 {% block titulo %}{{ cuenta.nombre }}{% endblock %}
 {% block contenido %}
+{% macro fila_factura(f) %}
+  {% set est = f.estado(hoy) %}
+  <tr>
+    <td class="nowrap"><a href="{{ base }}/facturas/{{ f.id }}">{{ f.periodo }}</a></td>
+    <td class="nowrap">{{ f.vencimiento|fecha }}</td>
+    <td class="num">{{ importe(f, hoy)|monto }}</td>
+    <td class="ocultar-movil">{% if f.pagos %}{{ (f.pagos|map(attribute='fecha')|max)|fecha }}{% if pagada_tarde(f) %} <span class="muted" title="Pagada después del vencimiento">(tarde)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td><span class="estado {{ est }}">{{ est }}</span></td>
+    <td class="ocultar-movil">
+      {% if f.archivo %}<a href="{{ base }}/archivos/factura/{{ f.id }}">factura</a>{% endif %}
+      {% for p in f.pagos if p.comprobante %}{% if f.archivo or not loop.first %} · {% endif %}<a href="{{ base }}/archivos/pago/{{ p.id }}">comprobante</a>{% endfor %}
+      {% if not f.archivo and not (f.pagos|selectattr('comprobante')|list) %}<span class="muted">—</span>{% endif %}
+    </td>
+  </tr>
+{% endmacro %}
 <h1>{{ cuenta.nombre }}{% if not cuenta.activa %} <span class="muted">· baja</span>{% endif %}</h1>
 <p class="muted">
   {{ cuenta.tipo|capitalize }}{% if cuenta.numero %} · cuenta n.º {{ cuenta.numero }}{% endif %}
@@ -48,23 +63,18 @@
 <div class="tabla"><table>
   <thead><tr><th>Período</th><th>Vence</th><th class="num">Monto</th><th class="ocultar-movil">Pagada el</th><th>Estado</th><th class="ocultar-movil">Archivos</th></tr></thead>
   <tbody>
-  {% for f in facturas %}
-  {% set est = f.estado(hoy) %}
-  <tr>
-    <td class="nowrap"><a href="{{ base }}/facturas/{{ f.id }}">{{ f.periodo }}</a></td>
-    <td class="nowrap">{{ f.vencimiento|fecha }}</td>
-    <td class="num">{{ importe(f, hoy)|monto }}</td>
-    <td class="ocultar-movil">{% if f.pagos %}{{ (f.pagos|map(attribute='fecha')|max)|fecha }}{% if pagada_tarde(f) %} <span class="muted" title="Pagada después del vencimiento">(tarde)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
-    <td><span class="estado {{ est }}">{{ est }}</span></td>
-    <td class="ocultar-movil">
-      {% if f.archivo %}<a href="{{ base }}/archivos/factura/{{ f.id }}">factura</a>{% endif %}
-      {% for p in f.pagos if p.comprobante %}{% if f.archivo or not loop.first %} · {% endif %}<a href="{{ base }}/archivos/pago/{{ p.id }}">comprobante</a>{% endfor %}
-      {% if not f.archivo and not (f.pagos|selectattr('comprobante')|list) %}<span class="muted">—</span>{% endif %}
-    </td>
-  </tr>
-  {% endfor %}
+  {% for f in facturas[:12] %}{{ fila_factura(f) }}{% endfor %}
   </tbody>
-</table></div>
+</table>
+{% if facturas|length > 12 %}
+<details class="anteriores"><summary>Ver las {{ facturas|length - 12 }} facturas anteriores</summary>
+<table>
+  <thead><tr><th>Período</th><th>Vence</th><th class="num">Monto</th><th class="ocultar-movil">Pagada el</th><th>Estado</th><th class="ocultar-movil">Archivos</th></tr></thead>
+  <tbody>{% for f in facturas[12:] %}{{ fila_factura(f) }}{% endfor %}</tbody>
+</table>
+</details>
+{% endif %}
+</div>
 {% if res.sin_comprobante or res.pagadas_tarde %}
 <p class="muted">
   {% if res.sin_comprobante %}{{ res.sin_comprobante }} de {{ res.pagadas }} pagadas no tienen comprobante cargado.{% endif %}

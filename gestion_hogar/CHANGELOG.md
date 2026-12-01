@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.9.0 — 2026-12-01
+- Rediseño visual pensado para el celular. Abajo hay un menú fijo con Inicio, Facturas, Cuentas, Personal y "Más"
+  (Propiedades, Repartos, Gastos fijos, Alquileres, Correo, Importar, Mi perfil). En la compu, el mismo menú va arriba.
+- En el celular, las tablas pasan a verse como talones: arriba qué es y cuánto, abajo el detalle (vencimiento, tu
+  parte, etc.) y el estado. Las vencidas llevan un borde rojo. Ya no hace falta deslizar de costado.
+- Inicio destaca lo que falta pagar en el mes y cuántas facturas están vencidas.
+- En la página de una cuenta se ven las últimas 12 facturas; las anteriores quedan en "Ver las facturas anteriores".
+- Nueva tipografía (Atkinson Hyperlegible Next, licencia OFL, incluida en el add-on: no se descarga de internet),
+  colores nuevos en modo claro y oscuro, botones y campos más grandes para el dedo, gráficos más legibles.
+- Sin cambios en la base de datos.
+
 ## 0.7.0 — 2026-12-01
 - Página por cuenta (Cuentas → elegí una, por ejemplo "Ecogas · Barros Pasos"): todas sus facturas con fecha de
   pago, factura y comprobante; gráfico de evolución mes a mes con la misma serie llevada a pesos de hoy por IPC;
