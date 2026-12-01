@@ -54,4 +54,6 @@ svg.grafico .grilla { stroke: var(--line); stroke-width: 1; }
 .acceso { display: grid; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--text); }
 .acceso:hover { border-color: var(--accent); }
 .acceso span { color: var(--muted); font-size: .85rem; }
+span.ok { color: var(--ok); } span.mal { color: var(--bad); }
+details { margin: .75rem 0; } details > summary { cursor: pointer; color: var(--muted, inherit); }
 .nowrap { white-space: nowrap; }
