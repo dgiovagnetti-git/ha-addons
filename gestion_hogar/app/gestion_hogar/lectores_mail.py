@@ -1,0 +1,211 @@
+"""Lectores de los mails de facturas, expensas y tarjetas.
+
+Funciones puras: reciben remitente, asunto, cuerpo en texto plano y, si el mail trae un PDF, el texto del PDF.
+Devuelven una lista de `Lectura` (un mail puede traer más de una cuenta) o una lista vacía si el mail no trae
+nada para cargar (promociones, comunicados, "vence hoy" sin monto).
+
+Formatos vistos (2026-11):
+- Ecogas (factura_digital@ecogas.com.ar): asunto "ECOGAS - Factura Digital - Vencimiento: DD/MM/AAAA"; cuerpo
+  "Total a pagar: $ 1.234,56", "Vence el DD/MM/AAAA", "N° de cuenta: 12345678". El PDF está detrás de un link.
+- EPEC (avisos@oficinaepec.com.ar): "Contrato: 0123456789 | alias | Vencimiento DD/MM/AAAA | Saldo al Vto. $ 1.234,56"
+  y, al pagar, "Contrato: ... | alias | Comprobante F 123 | Importe $ 1.234,56".
+- ConsorcioAbierto (noreply@consorcioabierto.com): asunto "Expensas <Mes> - <CONSORCIO>"; cuerpo "tu unidad <U>,
+  correspondiente a <Mes> <AAAA>", "Cupón de pago N° 000123 - <url>", "1º vencimiento (DD/MM): $1.234,00",
+  "2º vencimiento (DD/MM): $1.300,00".
+- Cedulón de expensas en PDF adjunto (remitentes que configura cada usuario): "Período: MM / AAAA",
+  "Cta. Cte. Nº 1234 / 5", "Primer Vencimiento: DD/MM/AAAA Segundo Vencimiento: DD/MM/AAAA",
+  "Importe: $ 1.234,00 Importe: $ 1.300,00".
+- Tarjetas: ver tarjetas.py.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from . import tarjetas as tj
+
+NUM = r"\d[\d.]*,\d{2}"
+MESES = {
+    "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+    "septiembre": 9, "setiembre": 9, "octubre": 10, "noviembre": 11, "diciembre": 12,
+}
+
+
+@dataclass
+class Lectura:
+    proveedor: str  # ecogas | epec | consorcioabierto | cedulon | galicia | bbva | naranja
+    tipo: str  # factura | pago
+    monto: Decimal
+    vencimiento: date | None = None
+    periodo: str | None = None  # AAAA-MM
+    vencimiento_2: date | None = None
+    monto_2: Decimal | None = None
+    # Lo que identifica la cuenta en el mail (n.º de cuenta, contrato, alias, unidad, consorcio)
+    identificadores: list[str] = field(default_factory=list)
+    notas: str = ""
+    usa_pdf: bool = False  # el PDF adjunto es la factura y se guarda con ella
+
+
+def dec(txt: str) -> Decimal:
+    return Decimal(txt.replace(".", "").replace(",", "."))
+
+
+def fecha(txt: str) -> date:
+    d, m, y = (int(x) for x in re.split(r"[/-]", txt.strip()))
+    return date(y, m, d)
+
+
+# ---------- por proveedor ----------
+
+
+def leer_ecogas(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+    total = re.search(rf"Total a pagar:?\s*\$?\s*({NUM})", texto, re.I)
+    venc = re.search(r"Vence el\s*(\d{2}/\d{2}/\d{4})", texto, re.I) or re.search(
+        r"Vencimiento:?\s*(\d{2}/\d{2}/\d{4})", asunto, re.I)
+    if not total or not venc:
+        return []
+    cuenta = re.search(r"N[°º.]?\s*de cuenta:?\s*(\d+)", texto, re.I)
+    return [Lectura("ecogas", "factura", dec(total.group(1)), fecha(venc.group(1)),
+                    identificadores=[cuenta.group(1)] if cuenta else [])]
+
+
+_EPEC_SEP = r"\s*\|?\s*"
+_EPEC_ALIAS = r"([^|\n]{0,60}?)"
+
+
+def leer_epec(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+    res = []
+    aviso = re.compile(
+        rf"Contrato:\s*(\d+){_EPEC_SEP}{_EPEC_ALIAS}{_EPEC_SEP}Vencimiento:?\s*(\d{{2}}/\d{{2}}/\d{{4}})"
+        rf"{_EPEC_SEP}Saldo al Vto\.?:?\s*\$?\s*({NUM})", re.I)
+    for m in aviso.finditer(texto):
+        ids = [m.group(1)] + ([m.group(2).strip()] if m.group(2).strip() else [])
+        res.append(Lectura("epec", "factura", dec(m.group(4)), fecha(m.group(3)), identificadores=ids))
+    pago = re.compile(
+        rf"Contrato:\s*(\d+){_EPEC_SEP}{_EPEC_ALIAS}{_EPEC_SEP}Comprobante\s*([\w ]+?){_EPEC_SEP}"
+        rf"Importe:?\s*\$?\s*({NUM})", re.I)
+    for m in pago.finditer(texto):
+        ids = [m.group(1)] + ([m.group(2).strip()] if m.group(2).strip() else [])
+        res.append(Lectura("epec", "pago", dec(m.group(4)), identificadores=ids,
+                           notas=f"Comprobante {m.group(3).strip()}"))
+    return res
+
+
+def _venc_sin_anio(dia: int, mes: int, periodo: tuple[int, int]) -> date:
+    """El mail trae DD/MM: el año es el del período, o el siguiente si el mes ya pasó (dic → ene)."""
+    y, pm = periodo
+    return date(y + (1 if mes < pm else 0), mes, dia)
+
+
+def leer_consorcioabierto(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+    per = re.search(r"correspondiente a\s+([A-Za-zé]+)\s+(\d{4})", texto, re.I)
+    v1 = re.search(rf"1\s*[º°o]?\s*vencimiento\s*\((\d{{1,2}})/(\d{{1,2}})\):?\s*\$?\s*({NUM})", texto, re.I)
+    if not per or not v1 or per.group(1).lower() not in MESES:
+        return []
+    periodo = (int(per.group(2)), MESES[per.group(1).lower()])
+    v2 = re.search(rf"2\s*[º°o]?\s*vencimiento\s*\((\d{{1,2}})/(\d{{1,2}})\):?\s*\$?\s*({NUM})", texto, re.I)
+    ids = []
+    unidad = re.search(r"tu unidad\s+(.+?),\s*correspondiente", texto, re.I | re.S)
+    if unidad:
+        ids.append(" ".join(unidad.group(1).split()))
+    if " - " in asunto:
+        ids.append(asunto.rsplit(" - ", 1)[1].strip())
+    cupon = re.search(r"Cup[oó]n de pago N[°º]?\s*(\d+)\s*-\s*(https?://\S+)", texto, re.I)
+    return [Lectura(
+        "consorcioabierto", "factura", dec(v1.group(3)),
+        _venc_sin_anio(int(v1.group(1)), int(v1.group(2)), periodo),
+        periodo=f"{periodo[0]:04d}-{periodo[1]:02d}",
+        vencimiento_2=_venc_sin_anio(int(v2.group(1)), int(v2.group(2)), periodo) if v2 else None,
+        monto_2=dec(v2.group(3)) if v2 else None,
+        identificadores=ids,
+        notas=f"Cupón N° {cupon.group(1)}: {cupon.group(2)}" if cupon else "",
+    )]
+
+
+def leer_cedulon(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+    if not pdf:
+        return []
+    per = re.search(r"Per[ií]odo:\s*(\d{1,2})\s*/\s*(\d{4})", pdf)
+    v1 = re.search(r"Primer Vencimiento:\s*(\d{2}/\d{2}/\d{4})", pdf, re.I)
+    imp = re.search(rf"Importe:\s*\$?\s*({NUM})(?:\s+Importe:\s*\$?\s*({NUM}))?", pdf, re.I)
+    if not per or not v1 or not imp:
+        return []
+    v2 = re.search(r"Segundo Vencimiento:\s*(\d{2}/\d{2}/\d{4})", pdf, re.I)
+    ids = []
+    cta = re.search(r"Cta\.?\s*Cte\.?\s*N[º°o]?\s*(\d+(?:\s*/\s*\d+)?)", pdf, re.I)
+    if cta:
+        ids.append(re.sub(r"\s+", "", cta.group(1)))
+    edificio = re.search(r"Edificio\s+([^\n]+)", pdf)
+    if edificio:
+        ids.append(edificio.group(1).strip())
+    unidad = re.search(r"Unidad:\s*([^\n]+?)(?:\s{2,}|\n|$)", pdf)
+    if unidad:
+        ids.append(unidad.group(1).strip())
+    return [Lectura(
+        "cedulon", "factura", dec(imp.group(1)), fecha(v1.group(1)),
+        periodo=f"{int(per.group(2)):04d}-{int(per.group(1)):02d}",
+        vencimiento_2=fecha(v2.group(1)) if v2 and imp.group(2) else None,
+        monto_2=dec(imp.group(2)) if v2 and imp.group(2) else None,
+        identificadores=ids, usa_pdf=True,
+    )]
+
+
+def leer_tarjeta(emisor: str):
+    def lector(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+        r = tj.leer(texto, asunto=asunto, emisor=emisor)
+        if r is None:
+            return []
+        notas = []
+        if r.total_usd:
+            notas.append(f"Saldo en dólares: US$ {r.total_usd}")
+        if r.minimo is not None:
+            notas.append(f"Pago mínimo: {r.minimo}")
+        return [Lectura(emisor, "factura", r.total_ars, r.vencimiento, notas=" · ".join(notas))]
+    return lector
+
+
+LECTORES = {
+    "ecogas": leer_ecogas,
+    "epec": leer_epec,
+    "consorcioabierto": leer_consorcioabierto,
+    "cedulon": leer_cedulon,
+    "galicia": leer_tarjeta("galicia"),
+    "bbva": leer_tarjeta("bbva"),
+    "naranja": leer_tarjeta("naranja"),
+}
+
+# Para buscar en el servidor (IMAP FROM hace búsqueda por subcadena) y para reconocer el remitente.
+REMITENTES = {
+    "ecogas.com.ar": "ecogas",
+    "oficinaepec.com.ar": "epec",
+    "consorcioabierto.com": "consorcioabierto",
+    **tj.REMITENTES,
+}
+
+# Palabras que tiene que tener el proveedor o el alias de una cuenta para ser candidata a cada lectura.
+CLAVES_CUENTA = {
+    "ecogas": ["ecogas"],
+    "epec": ["epec", "luz"],
+    "consorcioabierto": ["consorcio", "expensa"],
+    "cedulon": ["expensa", "cedulon", "cedulón"],
+    "galicia": ["galicia"],
+    "bbva": ["bbva"],
+    "naranja": ["naranja"],
+}
+
+
+def proveedor_de(remitente: str, cedulones: list[str] | tuple = ()) -> str | None:
+    r = remitente.lower()
+    if any(c and c.lower() in r for c in cedulones):
+        return "cedulon"
+    return next((prov for patron, prov in REMITENTES.items() if patron in r), None)
+
+
+def leer(remitente: str, asunto: str, texto: str, pdf: str | None = None,
+         cedulones: list[str] | tuple = ()) -> tuple[str | None, list[Lectura]]:
+    prov = proveedor_de(remitente, cedulones)
+    if prov is None:
+        return None, []
+    return prov, LECTORES[prov](asunto, texto, pdf)

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block titulo %}Correo{% endblock %}
+{% block contenido %}
+<h1>Facturas por mail</h1>
+<p class="muted">La app revisa tu casilla una vez por día (y cuando tocás "Leer ahora"), busca los mails de
+Ecogas, EPEC, ConsorcioAbierto, los cedulones de expensas en PDF que indiques y los resúmenes de Galicia, BBVA y Naranja X, y carga
+cada factura en tu cuenta que corresponde. Solo lee: no marca nada como leído ni borra mails.</p>
+
+{% if error %}<div class="aviso"><span class="estado vencida">error</span> {{ error }}</div>{% endif %}
+{% if resultado %}
+<div class="aviso">
+  {% if resultado.error %}<span class="estado vencida">error</span> {{ resultado.error }}
+  {% else %}Mails nuevos: {{ resultado.leidos }} · facturas cargadas: {{ resultado.facturas }} ·
+  pagos anotados: {{ resultado.pagos }} · sin cuenta: {{ resultado.sin_cuenta }}{% endif %}
+</div>
+{% endif %}
+{% if cfg and cfg.ultimo_error and not resultado %}
+<div class="aviso"><span class="estado vencida">error</span> Última lectura: {{ cfg.ultimo_error }}</div>
+{% endif %}
+
+<h2>Mi casilla</h2>
+<form class="grid" method="post" action="{{ base }}/correo" autocomplete="off">
+  <label>Servidor IMAP <input name="servidor" value="{{ cfg.servidor if cfg else 'imap.gmail.com' }}"></label>
+  <label>Puerto <input name="puerto" type="number" value="{{ cfg.puerto if cfg else 993 }}"></label>
+  <label>Usuario (tu dirección de mail) <input name="usuario" type="email" value="{{ cfg.usuario if cfg else '' }}"></label>
+  <label>Contraseña de aplicación
+    <input name="password" type="password" autocomplete="new-password"
+           placeholder="{{ 'guardada: dejá vacío para no cambiarla' if cfg and cfg.password else '16 letras que da Google' }}"></label>
+  <label>Carpeta <input name="carpeta" value="{{ cfg.carpeta if cfg else 'INBOX' }}"></label>
+  <label>Días hacia atrás <input name="dias" type="number" min="1" max="365" value="{{ cfg.dias if cfg else 45 }}"></label>
+  <label class="full">Naranja X: leer solo los resúmenes dirigidos a
+    <input name="destinatario_naranja" type="email" value="{{ cfg.destinatario_naranja if cfg else '' }}"
+           placeholder="la dirección a la que te llega tu resumen (vacío = no leer Naranja)"></label>
+  <label class="full">Remitentes de cedulones de expensas en PDF (separados por coma)
+    <input name="remitentes_cedulon" value="{{ cfg.remitentes_cedulon if cfg else '' }}"
+           placeholder="administracion@ejemplo.com"></label>
+  <label class="full"><input type="checkbox" name="activo" value="1" {{ 'checked' if not cfg or cfg.activo }}> Leer todos los días</label>
+  <div class="full"><button>Guardar</button></div>
+</form>
+<p class="muted">En Gmail la contraseña de aplicación se crea en tu cuenta de Google → Seguridad → Contraseñas de
+aplicaciones (hace falta tener la verificación en dos pasos). No es tu contraseña de Gmail y la podés revocar cuando
+quieras. Queda guardada solo en la Raspberry, dentro de los datos del add-on.</p>
+
+<div class="acciones">
+  <form method="post" action="{{ base }}/correo/leer" class="inline"><button class="secundario">Leer ahora</button></form>
+  {% if cfg %}<form method="post" action="{{ base }}/correo/borrar" class="inline"><button class="secundario">Borrar casilla</button></form>{% endif %}
+  {% if cfg and cfg.ultima_lectura %}<span class="muted">Última lectura: {{ cfg.ultima_lectura.strftime('%d/%m/%Y %H:%M') }} (UTC)</span>{% endif %}
+</div>
+
+<h2>Cómo encuentra la cuenta</h2>
+<p class="muted">Busca entre tus cuentas una cuyo proveedor o alias diga Ecogas, EPEC, expensas/consorcio, Galicia,
+BBVA o Naranja. Si tenés más de una del mismo proveedor, cargá en la cuenta el <strong>número</strong> que viene en el
+mail (n.º de cuenta de Ecogas, contrato de EPEC, unidad o cuenta corriente de las expensas) o el <strong>alias</strong>
+de EPEC. Los mails que no encuentran cuenta aparecen abajo como "sin cuenta" y se vuelven a probar en cada lectura.</p>
+
+<h2>Últimos mails leídos</h2>
+<div class="tabla">
+<table>
+  <thead><tr><th>Fecha</th><th>Asunto</th><th>Resultado</th><th class="ocultar-movil">Detalle</th></tr></thead>
+  <tbody>
+  {% for m in mails %}
+    <tr>
+      <td>{{ m.fecha.strftime('%d/%m/%Y') if m.fecha else '' }}</td>
+      <td>{% if m.factura_id %}<a href="{{ base }}/facturas/{{ m.factura_id }}">{{ m.asunto }}</a>{% else %}{{ m.asunto }}{% endif %}
+        <div class="muted">{{ m.remitente }}</div></td>
+      <td><span class="estado {{ {'factura': 'pagada', 'pago': 'pagada', 'repetido': 'pendiente', 'sin_cuenta': 'vencida', 'error': 'vencida'}.get(m.resultado, '') }}">{{ m.resultado|replace('_', ' ') }}</span></td>
+      <td class="ocultar-movil">{{ m.detalle }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Todavía no se leyó ningún mail.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

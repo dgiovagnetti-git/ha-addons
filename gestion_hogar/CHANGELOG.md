@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.3.0 — 2026-12-01
+- Facturas por mail (IMAP): cada usuario configura su casilla en "Correo" y la app lee una vez por día los mails
+  de Ecogas, EPEC (factura y aviso de pago), ConsorcioAbierto, cedulones de expensas en PDF y los
+  resúmenes de Galicia, BBVA y Naranja X. Carga cada factura en la cuenta que corresponde y avisa al celular.
+- Solo agrega tablas nuevas (`correo_config`, `mail_leido`): los datos cargados no cambian.
+
 ## 0.2.0 — 2026-12-01
 - Sección Personal: recibos de sueldo en PDF con lectura automática, resúmenes de tarjeta pegando el mail
   (Galicia, BBVA, Naranja X), gráficos de sueldo contra inflación y dólar, y cotizaciones diarias de
