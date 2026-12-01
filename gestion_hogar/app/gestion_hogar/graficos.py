@@ -7,7 +7,7 @@ from decimal import Decimal
 from html import escape
 
 # Colores pensados para verse en modo claro y oscuro
-COLORES = ["#2f80ed", "#e2711d", "#27ae60", "#9b51e0"]
+COLORES = ["#2f80ed", "#e2711d", "#27ae60", "#9b51e0", "#d64f7a", "#7a8c99"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
@@ -31,7 +31,14 @@ def _abreviar(v: float) -> str:
     return f"{v:.0f}" if a >= 10 else f"{v:.1f}".replace(".", ",")
 
 
-def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: str = "") -> str:
+def por_mes_del_anio(puntos: list[tuple[date, Decimal | float]]) -> list[tuple[date, Decimal | float]]:
+    """Lleva los puntos a un mismo año (el 2000) para superponer años distintos mes a mes."""
+    return [(date(2000, f.month, 1), v) for f, v in puntos]
+
+
+def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: str = "",
+               solo_meses: bool = False) -> str:
+    """solo_meses: el eje muestra meses sin año (para comparar años superpuestos con por_mes_del_anio)."""
     lineas = [ln for ln in lineas if ln.puntos]
     if not lineas:
         return '<p class="muted">Todavía no hay datos para este gráfico.</p>'
@@ -71,7 +78,8 @@ def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: s
     for fm in meses[::paso]:
         if fm.toordinal() < f0:
             continue
-        etiqueta = MESES[fm.month - 1] + (f" {fm.year % 100:02d}" if fm.month == 1 or fm == meses[0] else "")
+        etiqueta = MESES[fm.month - 1] + (
+            f" {fm.year % 100:02d}" if not solo_meses and (fm.month == 1 or fm == meses[0]) else "")
         partes.append(f'<text x="{x(fm):.1f}" y="{alto - aba + 22}" text-anchor="middle">{etiqueta}</text>')
     for i, ln in enumerate(lineas):
         color = COLORES[i % len(COLORES)]

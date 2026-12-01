@@ -2,7 +2,8 @@
 {% block titulo %}Gráficos{% endblock %}
 {% block contenido %}
 {% include "_personal_menu.html" %}
-<h1>Gráficos</h1>
+<h1>Gráficos de {{ anios.texto }}</h1>
+{% include "_selector_anios.html" %}
 {% if not hay_recibos %}<p class="muted">Subí tus recibos en <a href="{{ base }}/personal/recibos">Recibos</a> para ver la evolución del sueldo.</p>{% endif %}
 
 {% if variacion %}
@@ -15,7 +16,7 @@
 </div>
 {% endif %}
 
-<h2>Inflación acumulada vs aumento acumulado {{ anual.anio if anual else '' }} <span class="muted">(solo %, para compartir)</span></h2>
+<h2>Inflación acumulada vs aumento acumulado {{ anios.elegidos[0] }} <span class="muted">(solo %, para compartir)</span></h2>
 {% if anual %}
 <div class="tarjetas">
   <div class="tarjeta"><div class="lbl">Inflación acumulada</div><div class="num">{{ '%.1f'|format(anual.ipc) }} %</div></div>
@@ -37,7 +38,7 @@
 <h2>Sueldo neto en dólares MEP</h2>
 <div class="grafico-caja">{{ g_usd|safe }}</div>
 
-<h2>Dólar oficial, MEP y blue <span class="muted">(último año)</span></h2>
+<h2>Dólar oficial, MEP y blue</h2>
 <div class="grafico-caja">{{ g_dolar|safe }}</div>
 <form method="post" action="{{ base }}/personal/dolar/actualizar" class="acciones">
   <button class="secundario">Actualizar cotizaciones ahora</button>

@@ -18,6 +18,7 @@ from . import recibos as rec
 from . import tarjetas as tj
 from .dolar import NOMBRES as NOMBRES_DOLAR
 from .dolar import actualizar_dolar
+from .anios import elegir_anios
 from .graficos import Linea, lineas_svg
 from .indices import Serie, cargar_serie, sumar_meses
 from .models import (
@@ -227,8 +228,12 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
     # ---------- gráficos ----------
 
     @router.get("/graficos", response_class=HTMLResponse)
-    def graficos(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
-        mensuales = [r for r in mis_recibos(db, user) if r.tipo == "mensual"]
+    def graficos(request: Request, anios: str | None = None, user: Usuario = Depends(get_user),
+                 db: Session = Depends(get_db)):
+        todos_mensuales = [r for r in mis_recibos(db, user) if r.tipo == "mensual"]
+        sel = elegir_anios(anios, {int(r.periodo[:4]) for r in todos_mensuales}, hoy().year)
+        # Los gráficos muestran solo los años elegidos (la base 100 es el primer recibo de esos años)
+        mensuales = [r for r in todos_mensuales if sel.incluye(int(r.periodo[:4]))]
         ipc = cargar_serie(db, "IPC")
         mep = cargar_serie(db, "USD_MEP")
 
@@ -260,16 +265,16 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             v = valor_cercano(mep, r.fecha_referencia) if mep.valores else None
             if v:
                 en_usd.append((r.fecha_referencia, r.neto / v))
-        desde = sumar_meses(hoy(), -12)
         dolares = [
-            Linea(NOMBRES_DOLAR[k], [(f, v) for f, v in zip(s.fechas, s.valores) if f >= desde])
+            Linea(NOMBRES_DOLAR[k], [(f, v) for f, v in zip(s.fechas, s.valores) if sel.incluye(f.year)])
             for k in ("USD_OFICIAL", "USD_MEP", "USD_BLUE")
             for s in [cargar_serie(db, k)]
         ]
         # Año en curso: inflación acumulada vs aumento acumulado, solo porcentajes (para compartir)
-        anio = hoy().year
-        previos = [r for r in mensuales if int(r.periodo[:4]) < anio and sueldo_basico(r)]
-        del_anio = [r for r in mensuales if int(r.periodo[:4]) == anio and sueldo_basico(r)]
+        anio = sel.elegidos[0]
+        mensuales_anual = [r for r in todos_mensuales if int(r.periodo[:4]) <= anio]
+        previos = [r for r in mensuales_anual if int(r.periodo[:4]) < anio and sueldo_basico(r)]
+        del_anio = [r for r in mensuales_anual if int(r.periodo[:4]) == anio and sueldo_basico(r)]
         anual_ipc, anual_aumento = [], []
         base_anual = sueldo_basico(previos[-1]) if previos else (sueldo_basico(del_anio[0]) if del_anio else None)
         ipc_dic = ipc.exacto_o_anterior(date(anio - 1, 12, 1), 0) if ipc.valores else None
@@ -305,7 +310,8 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             g_anual=lineas_svg([Linea("Inflación acumulada (%)", anual_ipc, True),
                                 Linea("Aumento acumulado (%)", anual_aumento)],
                                titulo="Inflación acumulada vs aumento acumulado"),
-            anual=anual, variacion=variacion, hay_recibos=bool(mensuales),
+            anual=anual, variacion=variacion, hay_recibos=bool(todos_mensuales),
+            anios=sel, ruta="/personal/graficos",
         )
 
     # ---------- ganancias ----------

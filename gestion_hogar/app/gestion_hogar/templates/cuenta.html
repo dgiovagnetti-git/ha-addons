@@ -50,27 +50,29 @@
     {% if res.abiertas %}<div class="lbl">Próximo vto.: {{ res.abiertas[0].proximo_vencimiento(hoy)|fecha }}</div>{% endif %}</div>
 </div>
 
-<h2>Evolución</h2>
+<h2>Evolución de {{ anios.texto }}</h2>
+{% include "_selector_anios.html" %}
 <div class="grafico-caja">{{ grafico|safe }}</div>
-{% if res.mensual|length > 1 %}<p class="muted">Monto de cada mes (si hay varias facturas en el mes, se suman). La línea punteada lleva cada monto a pesos de hoy con el IPC{% if not res.real %}; aparece cuando se descargue el IPC (tarea diaria){% endif %}.</p>{% endif %}
+{% if anios.elegidos|length > 1 %}<p class="muted">Cada línea es un año, mes a mes (si hay varias facturas en el mes, se suman).</p>
+{% elif res.mensual|length > 1 %}<p class="muted">Monto de cada mes (si hay varias facturas en el mes, se suman). La línea punteada lleva cada monto a pesos de hoy con el IPC{% if not res.real %}; aparece cuando se descargue el IPC (tarea diaria){% endif %}.</p>{% endif %}
 
 {% if res.abiertas %}
 <h2>Por pagar</h2>
 {% with facturas=res.abiertas %}{% include "_tabla_facturas.html" %}{% endwith %}
 {% endif %}
 
-<h2>Todas las facturas</h2>
+<h2>Facturas de {{ anios.texto }}</h2>
 <div class="tabla"><table>
   <thead><tr><th>Período</th><th>Vence</th><th class="num">Monto</th><th class="ocultar-movil">Pagada el</th><th>Estado</th><th class="ocultar-movil">Archivos</th></tr></thead>
   <tbody>
-  {% for f in facturas[:12] %}{{ fila_factura(f) }}{% endfor %}
+  {% for f in del_sel[:12] %}{{ fila_factura(f) }}{% else %}<tr><td colspan="6" class="muted">No hay facturas en {{ anios.texto }}.</td></tr>{% endfor %}
   </tbody>
 </table>
-{% if facturas|length > 12 %}
-<details class="anteriores"><summary>Ver las {{ facturas|length - 12 }} facturas anteriores</summary>
+{% if del_sel|length > 12 %}
+<details class="anteriores"><summary>Ver las {{ del_sel|length - 12 }} facturas anteriores</summary>
 <table>
   <thead><tr><th>Período</th><th>Vence</th><th class="num">Monto</th><th class="ocultar-movil">Pagada el</th><th>Estado</th><th class="ocultar-movil">Archivos</th></tr></thead>
-  <tbody>{% for f in facturas[12:] %}{{ fila_factura(f) }}{% endfor %}</tbody>
+  <tbody>{% for f in del_sel[12:] %}{{ fila_factura(f) }}{% endfor %}</tbody>
 </table>
 </details>
 {% endif %}
@@ -87,7 +89,7 @@
   <thead><tr><th>Año</th><th class="num">Total</th>{% if pct != 100 %}<th class="num">Tu parte</th>{% endif %}<th class="num ocultar-movil">Meses</th><th class="num">Promedio por mes</th></tr></thead>
   <tbody>
   {% for a in res.anios %}
-  <tr><td>{{ a.anio }}</td><td class="num">{{ a.total|monto }}</td>{% if pct != 100 %}<td class="num">{{ a.mi_parte|monto }}</td>{% endif %}
+  <tr class="{{ 'elegido' if anios.incluye(a.anio) }}"><td><a href="{{ base }}{{ ruta }}?anios={{ a.anio }}">{{ a.anio }}</a></td><td class="num">{{ a.total|monto }}</td>{% if pct != 100 %}<td class="num">{{ a.mi_parte|monto }}</td>{% endif %}
     <td class="num ocultar-movil">{{ a.meses }}</td><td class="num">{{ a.promedio|monto }}</td></tr>
   {% endfor %}
   </tbody>

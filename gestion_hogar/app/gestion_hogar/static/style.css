@@ -21,7 +21,7 @@
   --ok: #23774a; --ok-tinte: #dff0e5;
   --warn: #9a5a00; --warn-tinte: #f8ead2;
   --bad: #b3261e; --bad-tinte: #f8dedb;
-  --serie-0: #17304a; --serie-1: #0e6b63; --serie-2: #c26a12; --serie-3: #7a4fb0;
+  --serie-0: #17304a; --serie-1: #0e6b63; --serie-2: #c26a12; --serie-3: #7a4fb0; --serie-4: #b8336a; --serie-5: #7d8b96;
   --radio: 12px;
   --barra-alto: 0px;
   color-scheme: light;
@@ -34,7 +34,7 @@
     --ok: #62cd8f; --ok-tinte: #163527;
     --warn: #f1b04f; --warn-tinte: #3a2d16;
     --bad: #ff8073; --bad-tinte: #42201e;
-    --serie-0: #9cc2e6; --serie-1: #56c4b6; --serie-2: #f1a24f; --serie-3: #c3a2f0;
+    --serie-0: #9cc2e6; --serie-1: #56c4b6; --serie-2: #f1a24f; --serie-3: #c3a2f0; --serie-4: #f088b0; --serie-5: #9aa9b4;
     color-scheme: dark;
   }
 }
@@ -146,6 +146,17 @@ tr[data-estado="pagada"] { --borde-estado: transparent; }
 .anteriores { margin: 0; }
 .anteriores > summary { padding: 12px 18px; color: var(--acento); font-weight: 600; cursor: pointer; border-top: 1px dashed var(--perfo); }
 
+/* ---------- selector de años ---------- */
+.selector-anios { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.selector-anios a {
+  min-width: 64px; min-height: 40px; padding: 8px 14px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid var(--perfo); background: var(--hoja); color: var(--tinta); font-weight: 700;
+}
+.selector-anios a:hover { text-decoration: none; border-color: var(--acento); }
+.selector-anios a.activo { background: var(--acento); border-color: var(--acento); color: var(--hoja); }
+.selector-ayuda { font-size: .85rem; margin: 0 0 12px; }
+tr.elegido td { background: color-mix(in srgb, var(--acento-tinte) 60%, transparent); }
+
 /* ---------- formularios y botones ---------- */
 form.grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 16px;
@@ -194,6 +205,8 @@ svg.grafico .serie-0 { stroke: var(--serie-0); } svg.grafico circle.serie-0, svg
 svg.grafico .serie-1 { stroke: var(--serie-1); } svg.grafico circle.serie-1, svg.grafico rect.serie-1 { fill: var(--serie-1); stroke: none; }
 svg.grafico .serie-2 { stroke: var(--serie-2); } svg.grafico circle.serie-2, svg.grafico rect.serie-2 { fill: var(--serie-2); stroke: none; }
 svg.grafico .serie-3 { stroke: var(--serie-3); } svg.grafico circle.serie-3, svg.grafico rect.serie-3 { fill: var(--serie-3); stroke: none; }
+svg.grafico .serie-4 { stroke: var(--serie-4); } svg.grafico circle.serie-4, svg.grafico rect.serie-4 { fill: var(--serie-4); stroke: none; }
+svg.grafico .serie-5 { stroke: var(--serie-5); } svg.grafico circle.serie-5, svg.grafico rect.serie-5 { fill: var(--serie-5); stroke: none; }
 
 /* =================== celular =================== */
 @media (max-width: 640px) {
@@ -261,6 +274,9 @@ svg.grafico .serie-3 { stroke: var(--serie-3); } svg.grafico circle.serie-3, svg
   table.apilable td.t-titulo::before, table.apilable td.t-monto::before, table.apilable td.t-estado::before { content: none !important; }
   table.apilable td:empty { display: none; }
   table.apilable td.t-monto .muted { display: block; font-size: .8rem; font-weight: 400; }
+  table.apilable tr.elegido { background: color-mix(in srgb, var(--acento-tinte) 60%, transparent); }
+  table.apilable tr.elegido td { background: none; }
+  .selector-anios a { flex: 1 0 auto; }
   table.apilable tr[data-estado] { box-shadow: inset 4px 0 var(--borde-estado, transparent); }
   table.apilable tr[data-estado] td:first-child { box-shadow: none; }
   table.apilable tr.fila-vacia { display: block; }

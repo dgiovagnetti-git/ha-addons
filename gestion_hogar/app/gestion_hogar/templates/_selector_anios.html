@@ -1,0 +1,7 @@
+{# Necesita: anios (Anios) y ruta (la página sin ?) #}
+<nav class="selector-anios" aria-label="Años">
+  {% for o in anios.opciones %}
+  <a href="{{ base }}{{ ruta }}?anios={{ o.valor }}" class="{{ 'activo' if o.elegido }}" {{ 'aria-current=true' if o.elegido }}>{{ o.anio if o.anio else 'Todos' }}</a>
+  {% endfor %}
+</nav>
+{% if anios.opciones|length > 2 %}<p class="muted selector-ayuda">Tocá otro año para sumarlo y compararlo; tocá uno elegido para sacarlo.</p>{% endif %}
