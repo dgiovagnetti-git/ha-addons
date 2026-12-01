@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}{{ 'Editar' if factura else 'Cargar' }} factura{% endblock %}
+{% block volver %}<a class="volver" href="{{ base }}/facturas">Volver</a>{% endblock %}
 {% block contenido %}
 <h1>{{ 'Editar' if factura else 'Cargar' }} factura</h1>
 {% if not cuentas %}

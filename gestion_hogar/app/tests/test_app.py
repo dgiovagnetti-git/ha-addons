@@ -284,6 +284,7 @@ def test_pagina_de_cuenta(entorno):
     assert "Ecogas" in t and "$ 15.000,00" in t
     assert "+20,0 %" in t  # 15000 vs 12500
     assert "<svg" in t and "comprobante" in t
+    assert 'class="volver" href="/api/hassio_ingress/abc/cuentas"' in t
     assert client.get(f"/cuentas/{cid}/editar", headers=ANA).status_code == 200
     assert client.get(f"/cuentas/{cid}", headers=BETO).status_code == 404
     lista = client.get("/cuentas", headers=ANA).text

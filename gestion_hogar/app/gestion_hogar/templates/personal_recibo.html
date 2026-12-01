@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}Recibo {{ r.periodo }}{% endblock %}
+{% block volver %}<a class="volver" href="{{ base }}/personal/recibos">Volver</a>{% endblock %}
 {% block contenido %}
 {% include "_personal_menu.html" %}
 <h1>Recibo {{ r.periodo }}{% if r.tipo == 'sac' %} · SAC{% endif %}</h1>
