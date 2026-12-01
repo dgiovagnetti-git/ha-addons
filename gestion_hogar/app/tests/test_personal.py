@@ -323,3 +323,57 @@ def test_pagina_ganancias(entorno):
     assert "zapatos" not in client.get("/personal/ganancias?anio=2026", headers=BETO).text
     assert client.post(f"/personal/ganancias/deducciones/{did}/borrar", headers=BETO).status_code == 404
     assert client.post(f"/personal/ganancias/deducciones/{did}/borrar", headers=ANA).status_code == 303
+
+
+F572_TEXTO = """RÉGIMEN DE RETENCIONES F.572 Web Carácter de la presentación:
+CUIT: 00000000000
+4ta. CATEGORÍA ORIGINAL
+1 - Detalles de las cargas de familia
+No se informaron.
+2 - Importe de las ganancias liquidadas en el transcurso del período fiscal por otros empleadores o entidades
+Ninguno.
+3 - Deducciones y desgravaciones
+Deducciones y desgravaciones $ (co9n.t2in45u)
+Gastos de Adquisición de Indumentaria y Equipamiento para uso exclusivo en el lugar de trabajo $ 300.000,00
+20000000001 - PROVEEDOR UNO Subtotal: $ 100.000,00
+Marzo $ 100.000,00
+30000000002 - PROVEEDOR DOS Subtotal: $ 200.000,00
+Abril $ 200.000,00
+Cuotas Médico-Asistenciales $ 1.000.000,00
+30000000003 - PREPAGA SA Subtotal: $ 1.000.000,00
+Enero $ 1.000.000,00
+Período 2026 Continúa en página 2
+Deducciones y desgravaciones $ (continuación)
+4 - Otras Retenciones, Percepciones y Pagos a Cuenta
+No se informaron.
+Lugar y fecha: 06/10/2026
+Período 2026 Pág. 2 de 2
+"""
+
+
+def test_lector_f572():
+    from gestion_hogar import f572
+    f = f572.leer_texto(F572_TEXTO)
+    assert (f.anio, f.fecha, f.cargas_informadas) == (2026, "06/10/2026", False)
+    assert [(r.rubro, r.monto) for r in f.rubros] == [
+        ("indumentaria", Decimal("300000.00")), ("prepaga", Decimal("1000000.00"))]
+    with pytest.raises(f572.F572Ilegible):
+        f572.leer_texto("otro documento")
+
+
+def test_importar_f572(entorno, monkeypatch):
+    from gestion_hogar import f572
+    s, client = entorno
+    monkeypatch.setattr(f572, "leer_pdf", lambda datos: f572.leer_texto(datos.decode()))
+    client.post("/personal/ganancias/deducciones", headers=ANA,
+                data={"anio": "2026", "rubro": "donaciones", "monto": "5.000,00"})
+    archivo = {"archivo": ("f572.pdf", F572_TEXTO.encode(), "application/pdf")}
+    assert client.post("/personal/ganancias/f572", headers=ANA, files=archivo).status_code == 303
+    assert client.post("/personal/ganancias/f572", headers=ANA, files=archivo).status_code == 303  # reemplaza
+    with make_session_factory(f"sqlite:///{s.db_path}")() as db:
+        from gestion_hogar.models import DeduccionGanancias
+        filas = sorted((d.rubro, d.monto) for d in db.query(DeduccionGanancias).filter_by(usuario_id="u-ana"))
+    assert filas == [("donaciones", Decimal("5000.00")), ("indumentaria", Decimal("300000.00")),
+                     ("prepaga", Decimal("1000000.00"))]
+    malo = {"archivo": ("x.pdf", b"nada", "application/pdf")}
+    assert client.post("/personal/ganancias/f572", headers=ANA, files=malo).status_code == 400

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import f572 as f572mod
 from . import ganancias as gan
 from . import recibos as rec
 from . import tarjetas as tj
@@ -385,6 +386,28 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
         db.add(DeduccionGanancias(usuario_id=user.id, anio=anio, rubro=rubro, monto=valor, notas=notas.strip()[:200]))
         db.commit()
         return redirigir(request, f"/personal/ganancias?anio={anio}")
+
+    @router.post("/ganancias/f572")
+    def ganancias_f572(request: Request, archivo: UploadFile = File(...), user: Usuario = Depends(get_user),
+                       db: Session = Depends(get_db)):
+        datos = archivo.file.read(MAX_PDF + 1)
+        if Path(archivo.filename or "").suffix.lower() != ".pdf" or len(datos) > MAX_PDF:
+            raise HTTPException(400, "Subí el PDF del F.572 Web (hasta 10 MB).")
+        try:
+            f = f572mod.leer_pdf(datos)
+        except f572mod.F572Ilegible as e:
+            raise HTTPException(400, str(e))
+        # Reemplaza lo importado antes de un F.572 del mismo año; lo cargado a mano queda
+        for d in db.scalars(select(DeduccionGanancias).where(
+                DeduccionGanancias.usuario_id == user.id, DeduccionGanancias.anio == f.anio,
+                DeduccionGanancias.notas.like("F.572%"))):
+            db.delete(d)
+        etiqueta = f"F.572{' del ' + f.fecha if f.fecha else ''}"
+        for r in f.rubros:
+            db.add(DeduccionGanancias(usuario_id=user.id, anio=f.anio, rubro=r.rubro, monto=r.monto,
+                                      notas=f"{etiqueta}: {r.nombre}"[:200]))
+        db.commit()
+        return redirigir(request, f"/personal/ganancias?anio={f.anio}")
 
     @router.post("/ganancias/deducciones/{did}/borrar")
     def ganancias_deduccion_borrar(request: Request, did: int, user: Usuario = Depends(get_user),

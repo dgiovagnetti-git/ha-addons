@@ -31,7 +31,8 @@ Sección privada de cada usuario, en "Personal" del menú. Nadie más ve lo que 
 - **Ganancias:** estima el impuesto anual con tus recibos (proyecta los meses que faltan y el SAC de
   diciembre), lo compara con lo que ya te retuvieron y muestra cuánto baja el impuesto cada deducción. Cargás
   los gastos de SiRADIG (alquiler, prepaga, indumentaria, etc.) y la app aplica porcentaje y tope. Si un
-  concepto del recibo no paga Ganancias (un bono exento, por ejemplo), marcalo en "Tus datos".
+  concepto del recibo no paga Ganancias (un bono exento, por ejemplo), marcalo en "Tus datos". También podés
+  subir el PDF del F.572 Web (SiRADIG → "Imprimir" la presentación) y la app carga los totales de cada rubro.
 
 Cotizaciones del dólar: ArgentinaDatos (`api.argentinadatos.com`), valor de venta, una vez por día.
 

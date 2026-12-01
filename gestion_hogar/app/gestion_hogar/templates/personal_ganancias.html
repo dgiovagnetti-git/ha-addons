@@ -50,6 +50,12 @@
 {% else %}
 <p class="muted">Todavía no cargaste deducciones.</p>
 {% endif %}
+<form class="grid" method="post" action="{{ base }}/personal/ganancias/f572" enctype="multipart/form-data">
+  <label class="full">Importar el F.572 Web (PDF descargado de SiRADIG)
+    <input type="file" name="archivo" id="f572" accept="application/pdf" required></label>
+  <div class="full"><button>Importar</button> <span class="muted">Toma el total de cada rubro. Si importás otro F.572 del mismo año, reemplaza al anterior; lo que cargaste a mano queda.</span></div>
+</form>
+<p class="muted">O cargá una deducción a mano:</p>
 <form class="grid" method="post" action="{{ base }}/personal/ganancias/deducciones">
   <input type="hidden" name="anio" value="{{ anio }}">
   <label>Rubro <select name="rubro" id="rubro">{% for k, r in rubros.items() %}<option value="{{ k }}" title="{{ r.regla }}">{{ r.nombre }}</option>{% endfor %}</select></label>
