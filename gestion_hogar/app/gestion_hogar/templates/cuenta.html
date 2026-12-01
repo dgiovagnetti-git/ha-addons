@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}{{ cuenta.nombre }}{% endblock %}
+{% block volver %}<a class="volver" href="{{ base }}/cuentas">Volver</a>{% endblock %}
 {% block contenido %}
 {% macro fila_factura(f) %}
   {% set est = f.estado(hoy) %}

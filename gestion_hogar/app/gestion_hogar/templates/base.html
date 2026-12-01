@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <title>{% block titulo %}Hogar{% endblock %} · Gestión del Hogar</title>
   <link rel="preload" href="{{ base }}/static/fuentes/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{{ base }}/static/style.css?v=0.9.0">
-  <script src="{{ base }}/static/app.js?v=0.9.0" defer></script>
+  <link rel="stylesheet" href="{{ base }}/static/style.css?v=0.9.1">
+  <script src="{{ base }}/static/app.js?v=0.9.1" defer></script>
 </head>
 <body>
 {% set ruta = request.url.path %}
@@ -34,6 +34,7 @@
   <a href="{{ base }}/perfil" class="usuario" title="Mi perfil">{{ user.nombre }}</a>
 </header>
 <main>
+{% block volver %}{% endblock %}
 {% block contenido %}{% endblock %}
 </main>
 </body>

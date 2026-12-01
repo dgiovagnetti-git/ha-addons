@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.9.1 — 2026-12-01
+- Botón "Volver" en las páginas de detalle: una cuenta, una factura, un recibo, un contrato de alquiler y los
+  formularios de cuenta y factura. Si llegaste desde otra pantalla de la app, vuelve a esa misma (con sus filtros);
+  si no, va a la lista correspondiente (por ejemplo, de una cuenta a Cuentas).
+
 ## 0.9.0 — 2026-12-01
 - Rediseño visual pensado para el celular. Abajo hay un menú fijo con Inicio, Facturas, Cuentas, Personal y "Más"
   (Propiedades, Repartos, Gastos fijos, Alquileres, Correo, Importar, Mi perfil). En la compu, el mismo menú va arriba.

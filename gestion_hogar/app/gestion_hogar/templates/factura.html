@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}{{ factura.cuenta.proveedor }} {{ factura.periodo }}{% endblock %}
+{% block volver %}<a class="volver" href="{{ base }}/cuentas/{{ factura.cuenta.id }}">Volver</a>{% endblock %}
 {% block contenido %}
 {% set est = factura.estado(hoy) %}
 <h1><a href="{{ base }}/cuentas/{{ factura.cuenta.id }}">{{ factura.cuenta.nombre }}</a> · {{ factura.periodo }} <span class="estado {{ est }}">{{ est }}</span></h1>

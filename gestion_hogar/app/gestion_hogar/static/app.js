@@ -55,7 +55,21 @@
     });
   }
 
+  // "Volver": si llegaste desde otra pantalla de la app (no un formulario), vuelve a esa misma
+  // pantalla con sus filtros y donde estabas; si no, va a la página de arriba (el href).
+  function prepararVolver() {
+    var v = document.querySelector("a.volver");
+    if (!v || !document.referrer) return;
+    try {
+      var r = new URL(document.referrer);
+      if (r.origin !== location.origin || r.pathname === location.pathname) return;
+      if (/\/(nueva|editar)\/?$/.test(r.pathname)) return;
+      v.addEventListener("click", function (ev) { ev.preventDefault(); history.back(); });
+    } catch (e) { /* sin referrer válido: queda el link */ }
+  }
+
   function iniciar() {
+    prepararVolver();
     Array.prototype.forEach.call(document.querySelectorAll(".tabla table"), preparar);
     // Cerrar el menú "Más" al tocar fuera de él
     document.addEventListener("click", function (ev) {

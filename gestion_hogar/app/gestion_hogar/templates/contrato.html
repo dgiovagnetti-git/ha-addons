@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}Alquiler {{ contrato.cuenta.nombre }}{% endblock %}
+{% block volver %}<a class="volver" href="{{ base }}/alquileres">Volver</a>{% endblock %}
 {% block contenido %}
 <h1>{{ contrato.cuenta.nombre }}</h1>
 <p class="muted">Inicio {{ contrato.fecha_inicio|fecha }} · {{ contrato.duracion_meses }} meses · {{ contrato.indice }} cada {{ contrato.meses_actualizacion }} meses

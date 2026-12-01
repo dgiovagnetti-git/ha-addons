@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}{{ 'Editar' if cuenta else 'Nueva' }} cuenta{% endblock %}
+{% block volver %}<a class="volver" href="{{ base }}{{ '/cuentas/' ~ cuenta.id if cuenta else '/cuentas' }}">Volver</a>{% endblock %}
 {% block contenido %}
 <h1>{{ cuenta.nombre if cuenta else 'Nueva cuenta' }}</h1>
 <form class="grid" method="post" action="{{ base }}/cuentas">
