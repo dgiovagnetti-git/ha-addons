@@ -15,21 +15,33 @@ import io
 import logging
 import re
 import uuid
+from pathlib import Path
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import comprobantes as cp
 from . import lectores_mail as lm
 from .config import Settings
-from .models import CorreoConfig, Cuenta, Factura, MailLeido, Pago, Usuario, cuentas_visibles
+from .models import (
+    ComprobantePendiente,
+    CorreoConfig,
+    Cuenta,
+    Factura,
+    MailLeido,
+    Pago,
+    Usuario,
+    cuentas_visibles,
+    facturas_visibles,
+)
 from .tareas import enviar_notificacion, fmt_monto
 
 log = logging.getLogger(__name__)
@@ -37,7 +49,7 @@ log = logging.getLogger(__name__)
 MESES_IMAP = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 # Resultados que no se vuelven a intentar. Los demás (sin_cuenta, error) se reintentan en cada lectura,
 # así una cuenta cargada después recibe las facturas que ya habían llegado.
-FINALES = {"factura", "pago", "repetido", "sin_factura", "ignorado"}
+FINALES = {"factura", "pago", "repetido", "sin_factura", "ignorado", "comprobante"}
 
 
 # ---------- mensaje → texto ----------
@@ -53,6 +65,7 @@ class Mail:
     texto: str
     pdf: bytes | None = None
     pdf_texto: str | None = None
+    adjuntos: list[tuple[str, bytes]] = field(default_factory=list)  # (extensión, datos) de PDF e imágenes
 
 
 def html_a_texto(h: str) -> str:
@@ -79,15 +92,21 @@ def texto_pdf(datos: bytes) -> str | None:
 
 
 def extraer(msg: EmailMessage, con_pdf: bool = True) -> Mail:
-    partes_txt, partes_html, pdf = [], [], None
+    partes_txt, partes_html, pdf, adjuntos = [], [], None, []
     for parte in msg.walk():
         if parte.is_multipart():
             continue
         tipo = parte.get_content_type()
         nombre = (parte.get_filename() or "").lower()
         if tipo == "application/pdf" or nombre.endswith(".pdf"):
-            if pdf is None and con_pdf:
-                pdf = parte.get_payload(decode=True)
+            if con_pdf:
+                datos = parte.get_payload(decode=True)
+                pdf = pdf or datos
+                adjuntos.append((".pdf", datos))
+        elif tipo.startswith("image/") and (parte.get_content_disposition() == "attachment" or nombre):
+            ext = Path(nombre).suffix if Path(nombre).suffix in cp.IMAGENES else "." + tipo.split("/")[1]
+            if ext in cp.IMAGENES:
+                adjuntos.append((ext, parte.get_payload(decode=True)))
         elif parte.get_content_disposition() == "attachment":
             continue
         elif tipo == "text/plain":
@@ -105,7 +124,7 @@ def extraer(msg: EmailMessage, con_pdf: bool = True) -> Mail:
     mid = str(msg.get("Message-ID", "")).strip()
     if not mid:
         mid = "sin-id:" + hashlib.sha1(f"{remitente}|{asunto}|{msg.get('Date', '')}".encode()).hexdigest()
-    return Mail(mid, remitente, dest, asunto, fecha, texto, pdf, texto_pdf(pdf) if pdf else None)
+    return Mail(mid, remitente, dest, asunto, fecha, texto, pdf, texto_pdf(pdf) if pdf else None, adjuntos)
 
 
 # ---------- lectura → cuenta ----------
@@ -157,6 +176,8 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
     """Carga lo que traiga el mail. Devuelve un registro por lectura (o uno solo si no hay nada para cargar)."""
     base = dict(usuario_id=cfg.usuario_id, message_id=mail.message_id, remitente=mail.remitente[:200],
                 asunto=mail.asunto[:300], fecha=mail.fecha.astimezone(UTC).replace(tzinfo=None) if mail.fecha else None)
+    if cfg.direccion_comprobantes and cfg.direccion_comprobantes in mail.destinatarios:
+        return [_comprobante_de_mail(db, settings, cfg, mail, base)]
     prov, lecturas = lm.leer(mail.remitente, mail.asunto, mail.texto, mail.pdf_texto, cfg.cedulones)
     if prov == "naranja":
         destino = cfg.destinatario_naranja.strip().lower()
@@ -219,6 +240,64 @@ def _registrar_pago(db: Session, cfg: CorreoConfig, cuenta: Cuenta, lec: lm.Lect
                      detalle=f"Pago de {fmt_monto(lec.monto)} en {cuenta.nombre} sin factura pendiente de ese monto.")
 
 
+# ---------- comprobantes de pago ----------
+
+
+def facturas_pendientes(db: Session, usuario_id: str, hoy: date) -> list[Factura]:
+    lista = db.scalars(facturas_visibles(usuario_id).where(
+        Factura.vencimiento >= hoy - timedelta(days=150), Factura.vencimiento <= hoy + timedelta(days=90))
+        .order_by(Factura.vencimiento))
+    return [f for f in lista if not f.pagada]
+
+
+def _guardar(settings: Settings, ext: str, datos: bytes) -> str:
+    nombre = f"{uuid.uuid4().hex}{ext}"
+    (settings.archivos_dir / nombre).write_bytes(datos)
+    return nombre
+
+
+def registrar_comprobante(db: Session, settings: Settings, usuario_id: str, archivo: tuple[str, bytes] | None,
+                          texto_extra: str, asunto: str, fecha: date | None, hoy: date) -> tuple[str, str, int | None]:
+    """Lee el comprobante y lo asigna a la factura que coincide, o lo deja pendiente.
+
+    Devuelve (resultado, detalle, factura_id) con resultado "pago" o "comprobante" (quedó para asignar a mano).
+    """
+    textos = [asunto, texto_extra]
+    if archivo:
+        ext, datos = archivo
+        textos.append((texto_pdf(datos) if ext == ".pdf" else cp.ocr(datos, ext)) or "")
+    datos_cp = cp.leer_texto("\n".join(t for t in textos if t))
+    fecha_pago = fecha or (datos_cp.fechas[0] if datos_cp.fechas else hoy)
+    nombre = _guardar(settings, archivo[0], archivo[1]) if archivo else ""
+    factura, monto = cp.elegir_factura(facturas_pendientes(db, usuario_id, hoy), datos_cp)
+    if factura is not None:
+        factura.pagos.append(Pago(fecha=fecha_pago, monto=monto, comprobante=nombre, usuario_id=usuario_id,
+                                  medio="Mercado Pago" if datos_cp.mercado_pago else "Comprobante"))
+        db.flush()
+        return "pago", f"Comprobante de {fmt_monto(monto)} asignado a {factura.cuenta.nombre} ({factura.periodo}).", factura.id
+    if not archivo and not datos_cp.montos:
+        return "ignorado", "El mail no trae comprobante (ni adjunto ni monto).", None
+    motivo = monto if isinstance(monto, str) else ""
+    if archivo and not hay_texto(datos_cp) and not cp.hay_ocr():
+        motivo = "No se pudo leer la imagen (falta el OCR)."
+    db.add(ComprobantePendiente(usuario_id=usuario_id, archivo=nombre, asunto=asunto[:300], fecha=fecha_pago,
+                                texto=datos_cp.texto[:5000], motivo=motivo))
+    db.flush()
+    return "comprobante", f"Comprobante para asignar a mano: {motivo}", None
+
+
+def hay_texto(d: cp.DatosComprobante) -> bool:
+    return bool(d.montos or d.numeros)
+
+
+def _comprobante_de_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail, base: dict) -> MailLeido:
+    adjunto = next(((e, d) for e, d in mail.adjuntos if e != ".pdf"), None) or (mail.adjuntos[0] if mail.adjuntos else None)
+    hoy = date.today()
+    resultado, detalle, fid = registrar_comprobante(
+        db, settings, cfg.usuario_id, adjunto, mail.texto, mail.asunto, None, hoy)
+    return MailLeido(**base, resultado=resultado, detalle=detalle, factura_id=fid)
+
+
 # ---------- IMAP ----------
 
 
@@ -238,6 +317,10 @@ def buscar_mails(cfg: CorreoConfig, desde: date, ya_leidos: set[str]) -> Iterato
             typ, data = imap.uid("SEARCH", None, "SINCE", _fecha_imap(desde), "FROM", f'"{patron}"')
             if typ == "OK" and data and data[0]:
                 uids.update(data[0].split())
+        if cfg.direccion_comprobantes:
+            typ, data = imap.uid("SEARCH", None, "SINCE", _fecha_imap(desde), "TO", f'"{cfg.direccion_comprobantes}"')
+            if typ == "OK" and data and data[0]:
+                uids.update(data[0].split())
         for uid in sorted(uids, key=int):
             typ, data = imap.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
             cab = next((p[1] for p in data if isinstance(p, tuple)), b"")
@@ -253,7 +336,7 @@ def buscar_mails(cfg: CorreoConfig, desde: date, ya_leidos: set[str]) -> Iterato
 def leer_casilla(db: Session, settings: Settings, cfg: CorreoConfig, hoy: date, buscar=buscar_mails) -> dict:
     ya = set(db.scalars(select(MailLeido.message_id).where(
         MailLeido.usuario_id == cfg.usuario_id, MailLeido.resultado.in_(FINALES))))
-    res = {"leidos": 0, "facturas": 0, "pagos": 0, "sin_cuenta": 0}
+    res = {"leidos": 0, "facturas": 0, "pagos": 0, "comprobantes": 0, "sin_cuenta": 0}
     nuevas: list[str] = []
     try:
         for mail in buscar(cfg, hoy - timedelta(days=cfg.dias), ya):
@@ -269,7 +352,7 @@ def leer_casilla(db: Session, settings: Settings, cfg: CorreoConfig, hoy: date, 
                                        remitente=mail.remitente[:200], asunto=mail.asunto[:300],
                                        resultado="error", detalle=str(e)[:500])]
             # Un registro por mail: si hubo varias lecturas, se guarda la más relevante y se juntan los detalles
-            orden = ["factura", "pago", "sin_cuenta", "sin_factura", "repetido", "error", "ignorado"]
+            orden = ["factura", "pago", "comprobante", "sin_cuenta", "sin_factura", "repetido", "error", "ignorado"]
             principal = min(registros, key=lambda r: orden.index(r.resultado))
             principal.detalle = " ".join(r.detalle for r in registros)
             if any(r.resultado == "sin_cuenta" for r in registros) and principal.resultado != "sin_cuenta":
@@ -282,6 +365,8 @@ def leer_casilla(db: Session, settings: Settings, cfg: CorreoConfig, hoy: date, 
                     res["pagos"] += 1
                 elif r.resultado == "sin_cuenta":
                     res["sin_cuenta"] += 1
+                elif r.resultado == "comprobante":
+                    res["comprobantes"] += 1
             previo = db.scalar(select(MailLeido).where(
                 MailLeido.usuario_id == cfg.usuario_id, MailLeido.message_id == mail.message_id))
             if previo:
@@ -326,12 +411,16 @@ def leer_todas(db: Session, settings: Settings, hoy: date) -> dict:
 def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRouter:
     router = APIRouter(prefix="/correo")
 
-    def pagina(request: Request, db: Session, user: Usuario, resultado=None, error=None):
+    def pagina(request: Request, db: Session, user: Usuario, resultado=None, error=None, aviso=None):
         cfg = db.get(CorreoConfig, user.id)
         mails = list(db.scalars(select(MailLeido).where(MailLeido.usuario_id == user.id)
                                 .order_by(MailLeido.fecha.desc().nulls_last(), MailLeido.id.desc()).limit(60)))
+        pendientes = list(db.scalars(select(ComprobantePendiente).where(ComprobantePendiente.usuario_id == user.id)
+                                     .order_by(ComprobantePendiente.id.desc())))
         return render(request, "correo.html", user, cfg=cfg, mails=mails, resultado=resultado, error=error,
-                      remitentes=sorted(lm.REMITENTES))
+                      remitentes=sorted(lm.REMITENTES), comprobantes=pendientes,
+                      facturas_pend=facturas_pendientes(db, user.id, hoy()) if pendientes else [],
+                      hay_ocr=cp.hay_ocr(), aviso=aviso)
 
     @router.get("", response_class=HTMLResponse)
     def correo(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
@@ -371,5 +460,59 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
         if cfg is None or not cfg.usuario or not cfg.password:
             return pagina(request, db, user, error="Primero cargá la casilla y la contraseña de aplicación.")
         return pagina(request, db, user, resultado=leer_casilla(db, settings, cfg, hoy()))
+
+    # ---------- comprobantes ----------
+
+    def comprobante_o_404(db: Session, user: Usuario, cid: int) -> ComprobantePendiente:
+        c = db.get(ComprobantePendiente, cid)
+        if c is None or c.usuario_id != user.id:
+            raise HTTPException(404, "No existe o no lo podés ver.")
+        return c
+
+    @router.post("/comprobante", response_class=HTMLResponse)
+    def comprobante_subir(request: Request, archivo: UploadFile = File(...), user: Usuario = Depends(get_user),
+                          db: Session = Depends(get_db)):
+        ext = Path(archivo.filename or "").suffix.lower()
+        if ext not in cp.IMAGENES | {".pdf"}:
+            raise HTTPException(400, f"Tipo de archivo no permitido ({ext}). Usá PDF o imagen.")
+        datos = archivo.file.read(15 * 1024 * 1024 + 1)
+        if len(datos) > 15 * 1024 * 1024:
+            raise HTTPException(400, "El archivo supera los 15 MB.")
+        resultado, detalle, _ = registrar_comprobante(db, settings, user.id, (ext, datos), "",
+                                                      archivo.filename or "", None, hoy())
+        db.commit()
+        return pagina(request, db, user, aviso=detalle)
+
+    @router.get("/comprobante/{cid}/archivo")
+    def comprobante_archivo(cid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        c = comprobante_o_404(db, user, cid)
+        if not c.archivo:
+            raise HTTPException(404)
+        return FileResponse(settings.archivos_dir / c.archivo, filename=f"comprobante{Path(c.archivo).suffix}")
+
+    @router.post("/comprobante/{cid}/asignar")
+    def comprobante_asignar(request: Request, cid: int, factura_id: int = Form(...), user: Usuario = Depends(get_user),
+                            db: Session = Depends(get_db)):
+        c = comprobante_o_404(db, user, cid)
+        f = db.scalar(facturas_visibles(user.id).where(Factura.id == factura_id))
+        if f is None:
+            raise HTTPException(404, "No existe esa factura o no la podés ver.")
+        h = hoy()
+        datos = cp.leer_texto(c.texto)
+        f.pagos.append(Pago(fecha=c.fecha or h, monto=f.monto_vigente(c.fecha or h), comprobante=c.archivo,
+                            usuario_id=user.id, medio="Mercado Pago" if datos.mercado_pago else "Comprobante"))
+        db.delete(c)
+        db.commit()
+        return redirigir(request, "/correo")
+
+    @router.post("/comprobante/{cid}/borrar")
+    def comprobante_borrar(request: Request, cid: int, user: Usuario = Depends(get_user),
+                           db: Session = Depends(get_db)):
+        c = comprobante_o_404(db, user, cid)
+        if c.archivo:
+            (settings.archivos_dir / c.archivo).unlink(missing_ok=True)
+        db.delete(c)
+        db.commit()
+        return redirigir(request, "/correo")
 
     return router

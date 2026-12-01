@@ -5,6 +5,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     GH_DATA_DIR=/data
 
+# tesseract: OCR para leer los comprobantes de pago que llegan como imagen (Mercado Pago)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-spa \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /opt/app
 COPY app/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

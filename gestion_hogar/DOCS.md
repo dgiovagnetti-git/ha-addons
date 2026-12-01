@@ -58,6 +58,20 @@ solo esos. Vacío = no lee Naranja.
 La app solo lee: no marca mails como leídos, no los mueve ni los borra. La contraseña de aplicación queda en la base
 del add-on (en `/data`, que entra en los backups de Home Assistant) y no se muestra nunca en la página.
 
+## Comprobantes de pago (versión 0.4)
+
+Después de pagar con Mercado Pago (o el homebanking), tocá **Compartir → Gmail** en el comprobante y mandalo a tu
+dirección con **+hogar** antes de la arroba (si tu casilla es `nombre@gmail.com`, a `nombre+hogar@gmail.com`). Gmail lo
+entrega en tu casilla de siempre. En la próxima lectura, la app:
+
+1. Lee el comprobante: el texto del mail, el PDF o, si es una imagen, con OCR.
+2. Busca entre las facturas pendientes que ves una con el mismo monto (o el del 2.º vencimiento). Si hay varias, decide
+   por el número de cuenta, el nombre del proveedor o el vencimiento que figuran en el comprobante.
+3. Anota el pago con la fecha del comprobante y lo adjunta. La factura queda pagada.
+
+Si no encuentra una sola factura, el comprobante queda en "Correo → Para asignar", donde elegís la factura. También
+podés subir ahí un comprobante a mano, o seguir usando "Pagar" en cada factura.
+
 ## Usuarios
 
 La app no tiene usuarios ni contraseñas propios: usa los de Home Assistant. Para que otra persona la use, creale un

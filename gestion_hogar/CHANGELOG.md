@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.0 — 2026-12-01
+- Comprobantes de pago: los que mandás a tu dirección con +hogar (por ejemplo desde "Compartir" de Mercado Pago) o
+  subís en "Correo" se leen (PDF, texto o imagen con OCR), se asignan a la factura pendiente del mismo monto y la
+  marcan pagada con el comprobante adjunto. Si no hay una sola que coincida, quedan en "Correo" para asignar a mano.
+- La imagen del add-on incluye tesseract (OCR en español).
+- Solo agrega una tabla nueva (`comprobante_pendiente`).
+
 ## 0.3.0 — 2026-12-01
 - Facturas por mail (IMAP): cada usuario configura su casilla en "Correo" y la app lee una vez por día los mails
   de Ecogas, EPEC (factura y aviso de pago), ConsorcioAbierto, cedulones de expensas en PDF y los
