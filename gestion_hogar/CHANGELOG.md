@@ -10,6 +10,12 @@
 - Nueva tipografía (Atkinson Hyperlegible Next, licencia OFL, incluida en el add-on: no se descarga de internet),
   colores nuevos en modo claro y oscuro, botones y campos más grandes para el dedo, gráficos más legibles.
 - Sin cambios en la base de datos.
+## 0.8.1 — 2026-12-01
+- Inversiones: dividendos, rentas y amortizaciones en efectivo (tipos nuevos de operación, con el monto cobrado en
+  "precio"; negativo = cargo o retención). Se ven por activo, en totales ("Dividendos y rentas cobrados" y
+  "Resultado total") y por año, en dólares MEP y en pesos. Una amortización baja el costo del bono.
+- Sin cambios en la base de datos.
+
 ## 0.8.0 — 2026-12-01
 - Personal → Inversiones: compras, ventas y ajustes (split, dividendo en acciones, canje) de acciones, CEDEARs,
   bonos/ON y FCI. Cada activo es uno solo aunque se compre en dólares y se venda en pesos; la tenencia y el

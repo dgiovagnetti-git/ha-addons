@@ -186,3 +186,29 @@ def test_actualizar_precios(entorno):
     msg = inv.actualizar_precios(db, pos, httpx.Client(transport=httpx.MockTransport(responder)))
     assert "actualizados: 1" in msg and "ZZZ" in msg and "arg_cedears" in msg and "FONDO" not in msg
     assert db.get(PrecioActivo, ("AL30", "ARS")).precio == Decimal(90000)
+
+
+def test_dividendos_rentas_y_amortizacion():
+    ops = [
+        op("compra", 1000, 50, clase="bono", ticker="BON2", moneda="USD", tc=1000),  # costo US$ 500
+        op("renta", 0, 10, clase="bono", ticker="BON2", moneda="USD", f=date(2026, 2, 1), tc=1100),
+        op("amortizacion", 0, 100, clase="bono", ticker="BON2", moneda="USD", f=date(2026, 3, 1), tc=1200),
+        op("dividendo", 0, 2000, ticker="ACC", f=date(2026, 3, 1), tc=1000),
+        op("dividendo", 0, -20, ticker="ACC", f=date(2026, 3, 2), tc=1000),  # cargo en pesos
+    ]
+    pos = inv.calcular(ops)
+    b = pos["BON2"]
+    assert b.cobrado.usd == 10 and b.cobrado.ars == 11000
+    assert b.costo.usd == 400 and b.amortizado.usd == 100
+    assert b.ppp("USD") == 40
+    b.precio, b.precio_moneda, b.mep = Decimal(42), "USD", Decimal(1000)
+    assert b.total.usd == Decimal(30)  # 20 de precio + 10 de renta
+    a = pos["ACC"]
+    assert a.cantidad == 0 and a.cobrado.ars == 1980 and a.total.usd == Decimal("1.98")
+    anios = inv.cobros_por_anio(ops)
+    assert anios[0][0] == 2026 and anios[0][1].usd == Decimal("11.98") and anios[0][2].usd == 100
+    filas = inv.parsear_csv("fecha;tipo;ticker;moneda;precio\n2026-01-05;Amortización;BON2;USD;3,5\n"
+                            "2026-01-06;dividendo;ACC;ARS;-1", "u")
+    assert filas[0].tipo == "amortizacion" and filas[0].cantidad == 0 and filas[1].precio == -1
+    with pytest.raises(inv.OperacionInvalida):
+        inv.parsear_csv("fecha;tipo;ticker;precio\n2026-01-05;renta;BON2;0", "u")

@@ -19,6 +19,10 @@
     <div class="num">{{ signo(tot.no_realizado, 'USD') }}</div><div>{{ signo(tot.no_realizado, 'ARS') }}</div></div>
   <div class="tarjeta"><div class="lbl">Resultado realizado (ventas)</div>
     <div class="num">{{ signo(tot.realizado, 'USD') }}</div><div>{{ signo(tot.realizado, 'ARS') }}</div></div>
+  <div class="tarjeta"><div class="lbl">Dividendos y rentas cobrados</div>
+    <div class="num">{{ signo(tot.cobrado, 'USD') }}</div><div>{{ signo(tot.cobrado, 'ARS') }}</div></div>
+  <div class="tarjeta"><div class="lbl">Resultado total</div>
+    <div class="num">{{ signo(tot.total, 'USD') }}</div><div>{{ signo(tot.total, 'ARS') }}</div></div>
 </div>
 <p class="muted">En dólares MEP: cada operación se convierte con el MEP de su día{% if mep %} y el valor actual con el de hoy ({{ mep|monto }}{% if mep_fecha %}, {{ mep_fecha|fecha }}{% endif %}){% endif %}. En pesos el resultado incluye la devaluación.</p>
 {% endif %}
@@ -27,7 +31,7 @@
 {% if abiertas %}
 <div class="tabla"><table>
   <tr><th>Activo</th><th class="num">Cantidad</th><th class="num ocultar-movil">Precio promedio</th><th class="num">Precio actual</th>
-    <th class="num">Valor</th><th class="num">Resultado US$</th><th class="num ocultar-movil">Resultado $</th></tr>
+    <th class="num">Valor</th><th class="num">Resultado US$</th><th class="num ocultar-movil">Resultado $</th><th class="num ocultar-movil">Cobrado US$</th></tr>
   {% for p in abiertas %}
   <tr><td><strong>{{ p.ticker }}</strong> <span class="muted">{{ clases[p.clase] }}</span></td>
     <td class="num">{{ cant(p.cantidad) }}</td>
@@ -35,7 +39,8 @@
     <td class="num">{{ dinero(p.precio, p.precio_moneda) }}{% if p.precio_fecha %}<br><span class="muted">{{ p.precio_fecha|fecha }} · {{ p.precio_fuente }}</span>{% endif %}</td>
     <td class="num">{% if p.valor %}{{ dinero(p.valor.usd, 'USD') }}<br><span class="muted">{{ dinero(p.valor.ars, 'ARS') }}</span>{% else %}—{% endif %}</td>
     <td class="num">{{ signo(p.no_realizado, 'USD') }}<br>{{ pct(p.rendimiento('USD')) }}</td>
-    <td class="num ocultar-movil">{{ signo(p.no_realizado, 'ARS') }}<br>{{ pct(p.rendimiento('ARS')) }}</td></tr>
+    <td class="num ocultar-movil">{{ signo(p.no_realizado, 'ARS') }}<br>{{ pct(p.rendimiento('ARS')) }}</td>
+    <td class="num ocultar-movil">{{ dinero(p.cobrado.usd, 'USD') if p.cobrado.usd else '' }}{% if p.amortizado.usd %}<br><span class="muted" title="Capital devuelto: ya está descontado del costo">amort. {{ dinero(p.amortizado.usd, 'USD') }}</span>{% endif %}</td></tr>
   {% endfor %}
 </table></div>
 <form method="post" action="{{ base }}/personal/inversiones/precios" class="acciones">
@@ -62,13 +67,14 @@
   <label>Tipo de activo <select name="clase" id="clase">{% for k, n in clases.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
   <label>Pagado / cobrado en <select name="moneda" id="moneda">{% for m in monedas %}<option>{{ m }}</option>{% endfor %}</select></label>
   <label>Cantidad <input name="cantidad" id="cantidad" inputmode="decimal" required placeholder="Nominales o cuotapartes"></label>
-  <label>Precio unitario <input name="precio" id="precio" inputmode="decimal" placeholder="Bonos: cada 100 VN"></label>
+  <label>Precio unitario o monto cobrado <input name="precio" id="precio" inputmode="decimal" placeholder="Bonos: cada 100 VN"></label>
   <label>Comisiones y derechos <input name="comision" id="comision" inputmode="decimal" placeholder="0"></label>
   <label>Dólar MEP del día <input name="tipo_cambio" id="tipo_cambio" inputmode="decimal" placeholder="Vacío = el de la serie"></label>
   <label class="full">Nota <input name="notas" id="notas" placeholder="Opcional (broker, motivo…)"></label>
   <div class="full"><button>Registrar</button>
     <span class="muted">Si compraste con dólares (por ejemplo GGALD), cargá el ticker en pesos (GGAL) y moneda USD: es el mismo activo.
-    Ajuste = split, dividendo en acciones o canje: suma (o resta, con cantidad negativa) sin plata. Solo se registra acá: la app no manda órdenes al broker.</span></div>
+    Ajuste = split, dividendo en acciones o canje: suma (o resta, con cantidad negativa) sin plata.
+    Dividendo, renta o amortización: poné el monto neto cobrado en "precio" (la cantidad puede quedar vacía). Solo se registra acá: la app no manda órdenes al broker.</span></div>
 </form>
 
 <details {{ 'open' if csv_texto }}><summary>Importar operaciones (archivo o texto CSV)</summary>
@@ -93,6 +99,18 @@
     <td class="num">{{ signo(v.resultado, 'USD') }}</td><td class="num ocultar-movil">{{ signo(v.resultado, 'ARS') }}</td></tr>
   {% endfor %}
 </table></div>
+{% endif %}
+
+{% if cobros %}
+<h2>Dividendos y rentas por año</h2>
+<div class="tabla"><table>
+  <tr><th>Año</th><th class="num">Dividendos y rentas US$</th><th class="num">En pesos</th><th class="num ocultar-movil">Amortizaciones US$</th></tr>
+  {% for anio, cob, amort in cobros %}
+  <tr><td>{{ anio }}</td><td class="num">{{ dinero(cob.usd, 'USD') }}</td><td class="num">{{ dinero(cob.ars, 'ARS') }}</td>
+    <td class="num ocultar-movil">{{ dinero(amort.usd, 'USD') if amort.usd else '' }}</td></tr>
+  {% endfor %}
+</table></div>
+<p class="muted">Netos de retenciones y cargos. Cada cobro se pasa a la otra moneda con el MEP de su día.</p>
 {% endif %}
 
 {% if ops %}
