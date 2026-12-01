@@ -7,7 +7,7 @@ from decimal import Decimal
 from html import escape
 
 # Colores pensados para verse en modo claro y oscuro
-COLORES = ["#2f80ed", "#e2711d", "#27ae60", "#9b51e0"]
+COLORES = ["#2f80ed", "#e2711d", "#27ae60", "#9b51e0", "#d64f7a", "#7a8c99"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
@@ -31,7 +31,14 @@ def _abreviar(v: float) -> str:
     return f"{v:.0f}" if a >= 10 else f"{v:.1f}".replace(".", ",")
 
 
-def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: str = "") -> str:
+def por_mes_del_anio(puntos: list[tuple[date, Decimal | float]]) -> list[tuple[date, Decimal | float]]:
+    """Lleva los puntos a un mismo año (el 2000) para superponer años distintos mes a mes."""
+    return [(date(2000, f.month, 1), v) for f, v in puntos]
+
+
+def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: str = "",
+               solo_meses: bool = False) -> str:
+    """solo_meses: el eje muestra meses sin año (para comparar años superpuestos con por_mes_del_anio)."""
     lineas = [ln for ln in lineas if ln.puntos]
     if not lineas:
         return '<p class="muted">Todavía no hay datos para este gráfico.</p>'
@@ -44,7 +51,7 @@ def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: s
         vmin = 0.0
     margen = (vmax - vmin) * 0.08 or abs(vmax) * 0.1 or 1
     vmin, vmax = vmin - (margen if vmin != 0 else 0), vmax + margen
-    izq, der, arr, aba = 64, 12, 12, 46
+    izq, der, arr, aba = 78, 30, 12, 50
     w, h = ancho - izq - der, alto - arr - aba
 
     def x(f: date) -> float:
@@ -71,26 +78,27 @@ def lineas_svg(lineas: list[Linea], alto: int = 260, ancho: int = 720, titulo: s
     for fm in meses[::paso]:
         if fm.toordinal() < f0:
             continue
-        etiqueta = MESES[fm.month - 1] + (f" {fm.year % 100:02d}" if fm.month == 1 or fm == meses[0] else "")
-        partes.append(f'<text x="{x(fm):.1f}" y="{alto - aba + 18}" text-anchor="middle">{etiqueta}</text>')
+        etiqueta = MESES[fm.month - 1] + (
+            f" {fm.year % 100:02d}" if not solo_meses and (fm.month == 1 or fm == meses[0]) else "")
+        partes.append(f'<text x="{x(fm):.1f}" y="{alto - aba + 22}" text-anchor="middle">{etiqueta}</text>')
     for i, ln in enumerate(lineas):
         color = COLORES[i % len(COLORES)]
         pts = sorted(ln.puntos)
         d = " ".join(f"{x(f):.1f},{y(float(v)):.1f}" for f, v in pts)
         guion = ' stroke-dasharray="5 4"' if ln.punteada else ""
-        partes.append(f'<polyline points="{d}" fill="none" stroke="{color}" stroke-width="2"{guion}/>')
+        partes.append(f'<polyline points="{d}" fill="none" stroke="{color}" class="serie-{i % len(COLORES)}" stroke-width="2.5"{guion}/>')
         if len(pts) <= 40:
             for f, v in pts:
                 partes.append(
-                    f'<circle cx="{x(f):.1f}" cy="{y(float(v)):.1f}" r="3" fill="{color}">'
+                    f'<circle cx="{x(f):.1f}" cy="{y(float(v)):.1f}" r="3" fill="{color}" class="serie-{i % len(COLORES)}">'
                     f"<title>{escape(ln.nombre)} {f:%d/%m/%Y}: {_abreviar(float(v))}</title></circle>"
                 )
     # leyenda
     lx = izq
     for i, ln in enumerate(lineas):
         color = COLORES[i % len(COLORES)]
-        partes.append(f'<rect x="{lx}" y="{alto - 16}" width="12" height="4" fill="{color}"/>')
+        partes.append(f'<rect x="{lx}" y="{alto - 16}" width="14" height="4" fill="{color}" class="serie-{i % len(COLORES)}"/>')
         partes.append(f'<text x="{lx + 16}" y="{alto - 11}">{escape(ln.nombre)}</text>')
-        lx += 24 + 7 * len(ln.nombre)
+        lx += 32 + 10 * len(ln.nombre)
     partes.append("</svg>")
     return "".join(partes)

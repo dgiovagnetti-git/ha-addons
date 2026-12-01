@@ -3,9 +3,10 @@
 {% block contenido %}
 <h1>Cuentas</h1>
 <p class="muted">Cada servicio, impuesto, alquiler o tarjeta que se paga. Entrá a una cuenta para ver todos sus gastos, la evolución y lo que falta pagar.</p>
+{% include "_selector_anios.html" %}
 <div class="tabla"><table>
   <thead><tr><th>Cuenta</th><th>Propiedad</th><th class="ocultar-movil">Tipo</th>
-    <th class="num">Último</th><th class="num ocultar-movil">Últimos 12 meses</th><th class="ocultar-movil">Reparto</th></tr></thead>
+    <th class="num">Último</th><th class="num">Total {{ anios.texto }}</th><th class="ocultar-movil">Reparto</th></tr></thead>
   <tbody>
   {% for c in cuentas %}
   {% set u = ultimo.get(c.id) %}
@@ -14,7 +15,7 @@
     <td>{{ c.propiedad.nombre if c.propiedad else '—' }}</td>
     <td class="ocultar-movil">{{ c.tipo }}</td>
     <td class="num">{% if u %}{{ u[1]|monto }} <span class="muted">{{ u[0] }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-    <td class="num ocultar-movil">{{ total_12[c.id]|monto if c.id in total_12 else '—' }}</td>
+    <td class="num">{{ total_anios[c.id]|monto if c.id in total_anios else '—' }}</td>
     <td class="ocultar-movil">{{ c.reparto.nombre }}</td>
   </tr>
   {% else %}

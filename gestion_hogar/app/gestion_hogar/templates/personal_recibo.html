@@ -8,7 +8,7 @@
 <div class="tabla"><table>
   <tr><th>Código</th><th>Concepto</th><th class="num ocultar-movil">Cant.</th><th class="num">Haberes</th><th class="num">Deducciones</th></tr>
   {% for c in r.conceptos %}
-  <tr><td>{{ c.codigo }}</td><td>{{ c.descripcion }}</td>
+  <tr><td>{{ c.codigo }}</td><td class="t-titulo">{{ c.descripcion }}</td>
     <td class="num ocultar-movil">{{ c.cantidad if c.cantidad is not none else '' }}</td>
     <td class="num">{{ c.monto|monto if c.clase == 'haber' else '' }}</td>
     <td class="num">{{ c.monto|monto if c.clase != 'haber' else '' }}</td></tr>

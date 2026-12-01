@@ -23,9 +23,10 @@ from .config import Settings, load_settings
 from .indices import cargar_serie, sumar_meses
 from .correo import crear_router as crear_router_correo
 from .inversiones import crear_router as crear_router_inversiones
-from .graficos import Linea, lineas_svg
+from .anios import elegir_anios
+from .graficos import Linea, lineas_svg, por_mes_del_anio
 from .personal import crear_router as crear_router_personal
-from .resumen_cuenta import fecha_periodo, importe, pagada_tarde, periodo_de, resumir
+from .resumen_cuenta import fecha_periodo, importe, pagada_tarde, resumir
 from .models import (
     FUENTES,
     INDICES,
@@ -312,22 +313,25 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     # ---------- cuentas ----------
 
     @app.get("/cuentas", response_class=HTMLResponse)
-    def cuentas(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+    def cuentas(request: Request, anios: str | None = None, user: Usuario = Depends(get_user),
+                db: Session = Depends(get_db)):
         lista = list(db.scalars(cuentas_visibles(user.id).order_by(Cuenta.activa.desc(), Cuenta.proveedor)))
         h = hoy()
-        desde = periodo_de(sumar_meses(h.replace(day=1), -11))
+        facturas = list(db.scalars(facturas_visibles(user.id)))
+        sel = elegir_anios(anios, {int(f.periodo[:4]) for f in facturas}, h.year)
         ultimo: dict[int, tuple[str, Decimal]] = {}
-        total_12: dict[int, Decimal] = {}
-        for f in db.scalars(facturas_visibles(user.id)):
+        total_anios: dict[int, Decimal] = {}
+        for f in facturas:
             v = importe(f, h)
             u = ultimo.get(f.cuenta_id)
             if u is None or f.periodo > u[0]:
                 ultimo[f.cuenta_id] = (f.periodo, v)
             elif f.periodo == u[0]:
                 ultimo[f.cuenta_id] = (u[0], u[1] + v)
-            if desde <= f.periodo <= periodo_de(h):
-                total_12[f.cuenta_id] = total_12.get(f.cuenta_id, Decimal(0)) + v
-        return render(request, "cuentas.html", user, cuentas=lista, ultimo=ultimo, total_12=total_12)
+            if sel.incluye(int(f.periodo[:4])):
+                total_anios[f.cuenta_id] = total_anios.get(f.cuenta_id, Decimal(0)) + v
+        return render(request, "cuentas.html", user, cuentas=lista, ultimo=ultimo, total_anios=total_anios,
+                      anios=sel, ruta="/cuentas")
 
     @app.get("/cuentas/nueva", response_class=HTMLResponse)
     @app.get("/cuentas/{cid}/editar", response_class=HTMLResponse)
@@ -340,7 +344,8 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         )
 
     @app.get("/cuentas/{cid}", response_class=HTMLResponse)
-    def cuenta_ver(request: Request, cid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+    def cuenta_ver(request: Request, cid: int, anios: str | None = None, user: Usuario = Depends(get_user),
+                   db: Session = Depends(get_db)):
         c = cuenta_o_404(db, user, cid)
         h = hoy()
         lista = list(db.scalars(
@@ -350,15 +355,26 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         pct = c.reparto.porcentaje_de(user.id)
         ipc = cargar_serie(db, "IPC")
         res = resumir(lista, h, pct, ipc)
-        grafico = lineas_svg(
-            [Linea("Monto del mes", [(fecha_periodo(p), v) for p, v in res.mensual]),
-             Linea("En pesos de hoy (IPC)", [(fecha_periodo(p), v) for p, v in res.real], True)]
-            if len(res.mensual) > 1 else [],
-            titulo=f"Evolución de {c.nombre}",
-        )
+        sel = elegir_anios(anios, {int(f.periodo[:4]) for f in lista}, h.year)
+        if len(sel.elegidos) == 1:
+            a = str(sel.elegidos[0])
+            grafico = lineas_svg(
+                [Linea("Monto del mes", [(fecha_periodo(p), v) for p, v in res.mensual if p.startswith(a)]),
+                 Linea("En pesos de hoy (IPC)", [(fecha_periodo(p), v) for p, v in res.real if p.startswith(a)], True)],
+                titulo=f"Evolución de {c.nombre} en {a}",
+            )
+        else:
+            # Varios años: una línea por año, superpuestas mes a mes
+            grafico = lineas_svg(
+                [Linea(str(a), por_mes_del_anio([(fecha_periodo(p), v) for p, v in res.mensual if p.startswith(str(a))]))
+                 for a in sel.elegidos],
+                titulo=f"{c.nombre}: {sel.texto} mes a mes", solo_meses=True,
+            )
+        del_sel = [f for f in lista if sel.incluye(int(f.periodo[:4]))]
         fijos = list(db.scalars(select(GastoFijo).where(GastoFijo.cuenta_id == cid, GastoFijo.activo.is_(True))))
         contratos = list(db.scalars(select(Contrato).where(Contrato.cuenta_id == cid, Contrato.activo.is_(True))))
-        return render(request, "cuenta.html", user, cuenta=c, facturas=lista, res=res, pct=pct,
+        return render(request, "cuenta.html", user, cuenta=c, facturas=lista, del_sel=del_sel, res=res, pct=pct,
+                      anios=sel, ruta=f"/cuentas/{cid}",
                       grafico=grafico, fijos=fijos, contratos=contratos, importe=importe,
                       pagada_tarde=pagada_tarde)
 

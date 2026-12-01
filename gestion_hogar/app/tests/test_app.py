@@ -214,7 +214,7 @@ def test_todas_las_paginas_cargan(entorno):
                  "/repartos", "/fijos", "/alquileres", "/importar", "/perfil"]:
         r = client.get(ruta, headers=ANA)
         assert r.status_code == 200, ruta
-        assert 'href="/api/hassio_ingress/abc/static/style.css"' in r.text
+        assert 'href="/api/hassio_ingress/abc/static/style.css?v=' in r.text
 
 
 # ---------- página por cuenta ----------
@@ -288,3 +288,41 @@ def test_pagina_de_cuenta(entorno):
     assert client.get(f"/cuentas/{cid}", headers=BETO).status_code == 404
     lista = client.get("/cuentas", headers=ANA).text
     assert "$ 15.000,00" in lista and "2026-11" in lista
+
+
+def test_elegir_anios():
+    from gestion_hogar.anios import elegir_anios
+    a = elegir_anios(None, {2025, 2026}, 2027)  # enero: el año actual aunque todavía no tenga datos
+    assert a.elegidos == [2027] and a.disponibles == [2027, 2026, 2025]
+    a = elegir_anios(None, {2025, 2026}, 2026)
+    assert a.elegidos == [2026] and a.texto == "2026"
+    a = elegir_anios("2025,2026,1999,x", {2025, 2026}, 2026)
+    assert a.elegidos == [2026, 2025] and a.texto == "2026 y 2025" and a.todos  # todos los que hay
+    ops = {o.anio: o.valor for o in elegir_anios("2026", {2024, 2025, 2026}, 2026).opciones}
+    assert ops == {2026: "2026", 2025: "2026,2025", 2024: "2026,2024", None: "todos"}
+    ops = {o.anio: o.valor for o in elegir_anios("2026,2025", {2024, 2025, 2026}, 2026).opciones}
+    assert ops[2025] == "2026" and ops[2024] == "2026,2025,2024"
+    t = elegir_anios("todos", {2024, 2025, 2026}, 2026)
+    assert t.todos and t.elegidos == [2026, 2025, 2024] and {o.anio: o.valor for o in t.opciones}[2025] == "2025"
+
+
+def test_cuenta_por_anios(entorno):
+    s, _, client = entorno
+    client.get("/", headers=ANA)
+    with _session(s) as db:
+        solo = db.query(Reparto).filter_by(nombre="Solo Ana").one().id
+    client.post("/cuentas", data={"proveedor": "EPEC", "tipo": "servicio", "reparto_id": solo}, headers=ANA)
+    with _session(s) as db:
+        cid = db.query(Cuenta).one().id
+    for per, monto in [("2025-03", "7100"), ("2025-04", "7200"), ("2026-03", "9300"), ("2026-04", "9400")]:
+        client.post("/facturas", data={"cuenta_id": cid, "periodo": per, "vencimiento": f"{per}-10",
+                                       "monto": monto}, headers=ANA)
+    solo25 = client.get(f"/cuentas/{cid}?anios=2025", headers=ANA).text
+    assert "Facturas de 2025" in solo25 and "2025-03" in solo25 and '">2026-03</a>' not in solo25 and '">2025-03</a>' in solo25
+    ambos = client.get(f"/cuentas/{cid}?anios=2026,2025", headers=ANA).text
+    assert "Evolución de 2026 y 2025" in ambos
+    assert ">2025</text>" in ambos and ">2026</text>" in ambos  # una línea por año en la leyenda
+    assert "ene 25" not in ambos  # eje solo con meses
+    lista = client.get("/cuentas?anios=2025", headers=ANA).text
+    assert "Total 2025" in lista and "$ 14.300,00" in lista
+    assert client.get("/personal/graficos?anios=2025", headers=ANA).status_code == 200
