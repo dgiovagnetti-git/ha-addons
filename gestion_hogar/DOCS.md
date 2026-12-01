@@ -4,7 +4,9 @@ Facturas, vencimientos, comprobantes y alquileres del hogar, dentro de Home Assi
 
 ## Qué hace (versión 0.1)
 
-- **Cuentas** por proveedor y propiedad (Ecogas, EPEC, Aguas, Muni, Rentas, alquiler, expensas, tarjetas).
+- **Cuentas** por proveedor y propiedad (Ecogas, EPEC, Aguas, Muni, Rentas, alquiler, expensas, tarjetas). Cada
+  cuenta tiene su página con todas sus facturas y pagos, gráfico de evolución (nominal y en pesos de hoy),
+  promedio, totales por año, aumento contra la inflación y lo que falta pagar.
 - **Facturas** con vencimiento (y 2.º vencimiento), PDF o foto adjunta, y **pagos** con comprobante.
 - **Repartos**: cada cuenta tiene un reparto (por ejemplo, "Casa 50/50"). Cada persona ve solo lo que
   comparte y la app calcula "mi parte".
@@ -80,17 +82,22 @@ podés subir ahí un comprobante a mano, o seguir usando "Pagar" en cada factura
 
 ## Inversiones (versión 0.8)
 
-En "Personal → Inversiones" registrás las compras y ventas de acciones, CEDEARs, bonos, ON y FCI, en pesos o en
-dólares. **La app solo registra: no se conecta a tu broker ni manda órdenes.**
+En "Personal → Inversiones" registrás compras, ventas y ajustes de acciones, CEDEARs, bonos, ON y FCI.
+**La app solo registra: no se conecta a tu broker ni manda órdenes.**
 
-- Cada operación lleva fecha, ticker, cantidad, precio unitario y comisiones (comisión + derechos + IVA). Los bonos
-  se cargan con el precio cada 100 nominales, como cotizan.
-- La tenencia y el costo se calculan por precio promedio ponderado. Las comisiones de compra suman al costo y las
-  de venta restan a lo cobrado. No deja vender más de lo que tenías a esa fecha.
-- "Actualizar precios de mercado" trae el último precio de BYMA desde data912 (público, sin clave, con demora). Para
-  una tenencia en dólares busca la especie D (AL30D, GGALD…). Los FCI y lo que no aparezca se cargan a mano.
-- Se ve el valor actual, el resultado no realizado (con %) y el realizado de cada venta, separados por moneda.
-- Para cargar muchas juntas, pegá un CSV: `fecha;tipo;ticker;clase;moneda;cantidad;precio;comision`.
+- Cada activo se carga con el ticker de su especie en pesos (GGAL, AAPL, AL30). Si lo compraste con dólares
+  (GGALD), poné GGAL y moneda USD: es el mismo activo, y lo podés vender en pesos.
+- Cada operación se valoriza en pesos y en dólares MEP con el MEP de su día (el que cargues o el de la serie del
+  dólar, que se baja desde 2018). Así ves el resultado en dólares, sin el efecto de la devaluación.
+- El costo se calcula por precio promedio ponderado. Las comisiones de compra suman al costo y las de venta restan
+  a lo cobrado. No deja vender más de lo que tenías a esa fecha.
+- Ajuste: split, cambio de ratio de CEDEAR, dividendo en acciones o canje. Suma (o resta) cantidad sin plata y
+  el costo total no cambia.
+- Bonos y ON van con el precio cada 100 nominales, como cotizan.
+- "Actualizar precios de mercado" trae el último precio en pesos de BYMA desde data912 (público, sin clave, con
+  demora). Los FCI y lo que no aparezca se cargan a mano.
+- Importar: subí un CSV (o pegalo) con `fecha;tipo;ticker;clase;moneda;cantidad;precio;comision;tipo_cambio;id_origen;notas`.
+  Las filas con un `id_origen` que ya está se saltean, así que podés volver a subir un archivo actualizado.
 
 ## Usuarios
 

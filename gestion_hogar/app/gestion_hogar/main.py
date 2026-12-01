@@ -23,7 +23,9 @@ from .config import Settings, load_settings
 from .indices import cargar_serie, sumar_meses
 from .correo import crear_router as crear_router_correo
 from .inversiones import crear_router as crear_router_inversiones
+from .graficos import Linea, lineas_svg
 from .personal import crear_router as crear_router_personal
+from .resumen_cuenta import fecha_periodo, importe, pagada_tarde, periodo_de, resumir
 from .models import (
     FUENTES,
     INDICES,
@@ -75,6 +77,7 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
     templates = Jinja2Templates(directory=AQUI / "templates")
     templates.env.filters["monto"] = fmt_monto
+    templates.env.filters["pct"] = lambda v, signo=False: (f"{v:+.1f}" if signo else f"{v:.1f}").replace(".", ",") + " %"
     templates.env.filters["fecha"] = lambda d: d.strftime("%d/%m/%Y") if d else ""
 
     # ---------- dependencias ----------
@@ -311,10 +314,23 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     @app.get("/cuentas", response_class=HTMLResponse)
     def cuentas(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
         lista = list(db.scalars(cuentas_visibles(user.id).order_by(Cuenta.activa.desc(), Cuenta.proveedor)))
-        return render(request, "cuentas.html", user, cuentas=lista)
+        h = hoy()
+        desde = periodo_de(sumar_meses(h.replace(day=1), -11))
+        ultimo: dict[int, tuple[str, Decimal]] = {}
+        total_12: dict[int, Decimal] = {}
+        for f in db.scalars(facturas_visibles(user.id)):
+            v = importe(f, h)
+            u = ultimo.get(f.cuenta_id)
+            if u is None or f.periodo > u[0]:
+                ultimo[f.cuenta_id] = (f.periodo, v)
+            elif f.periodo == u[0]:
+                ultimo[f.cuenta_id] = (u[0], u[1] + v)
+            if desde <= f.periodo <= periodo_de(h):
+                total_12[f.cuenta_id] = total_12.get(f.cuenta_id, Decimal(0)) + v
+        return render(request, "cuentas.html", user, cuentas=lista, ultimo=ultimo, total_12=total_12)
 
-    @app.get("/cuentas/{cid}", response_class=HTMLResponse)
     @app.get("/cuentas/nueva", response_class=HTMLResponse)
+    @app.get("/cuentas/{cid}/editar", response_class=HTMLResponse)
     def cuenta_form(request: Request, cid: int | None = None, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
         c = cuenta_o_404(db, user, cid) if cid else None
         return render(
@@ -322,6 +338,29 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
             propiedades=list(db.scalars(select(Propiedad).order_by(Propiedad.nombre))),
             repartos=mis_repartos(db, user),
         )
+
+    @app.get("/cuentas/{cid}", response_class=HTMLResponse)
+    def cuenta_ver(request: Request, cid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        c = cuenta_o_404(db, user, cid)
+        h = hoy()
+        lista = list(db.scalars(
+            facturas_visibles(user.id).where(Factura.cuenta_id == cid)
+            .order_by(Factura.periodo.desc(), Factura.vencimiento.desc())
+        ))
+        pct = c.reparto.porcentaje_de(user.id)
+        ipc = cargar_serie(db, "IPC")
+        res = resumir(lista, h, pct, ipc)
+        grafico = lineas_svg(
+            [Linea("Monto del mes", [(fecha_periodo(p), v) for p, v in res.mensual]),
+             Linea("En pesos de hoy (IPC)", [(fecha_periodo(p), v) for p, v in res.real], True)]
+            if len(res.mensual) > 1 else [],
+            titulo=f"Evolución de {c.nombre}",
+        )
+        fijos = list(db.scalars(select(GastoFijo).where(GastoFijo.cuenta_id == cid, GastoFijo.activo.is_(True))))
+        contratos = list(db.scalars(select(Contrato).where(Contrato.cuenta_id == cid, Contrato.activo.is_(True))))
+        return render(request, "cuenta.html", user, cuenta=c, facturas=lista, res=res, pct=pct,
+                      grafico=grafico, fijos=fijos, contratos=contratos, importe=importe,
+                      pagada_tarde=pagada_tarde)
 
     @app.post("/cuentas")
     def cuenta_guardar(
@@ -342,7 +381,7 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         if not id:
             db.add(c)
         db.commit()
-        return redirigir(request, "/cuentas")
+        return redirigir(request, f"/cuentas/{c.id}")
 
     # ---------- propiedades ----------
 

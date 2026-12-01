@@ -56,3 +56,4 @@ svg.grafico .grilla { stroke: var(--line); stroke-width: 1; }
 .acceso span { color: var(--muted); font-size: .85rem; }
 span.ok { color: var(--ok); } span.mal { color: var(--bad); }
 details { margin: .75rem 0; } details > summary { cursor: pointer; color: var(--muted, inherit); }
+.nowrap { white-space: nowrap; }

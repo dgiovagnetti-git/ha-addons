@@ -1,10 +1,23 @@
 # Cambios
 
 ## 0.8.0 — 2026-12-01
-- Personal → Inversiones: registro de compras y ventas de acciones, CEDEARs, bonos/ON y FCI, en pesos o dólares.
-  Tenencia por precio promedio ponderado, resultado no realizado y realizado por venta, importación por CSV y
-  precios de mercado de BYMA (data912) o cargados a mano. La app no opera: no manda órdenes al broker.
+- Personal → Inversiones: compras, ventas y ajustes (split, dividendo en acciones, canje) de acciones, CEDEARs,
+  bonos/ON y FCI. Cada activo es uno solo aunque se compre en dólares y se venda en pesos; la tenencia y el
+  resultado (no realizado y por venta) se ven en pesos y en dólares MEP, con el MEP del día de cada operación.
+  Importación de un CSV (archivo o texto) que no duplica lo ya cargado, y precios de BYMA (data912) o a mano.
+  La app no opera: no manda órdenes al broker.
+- La serie del dólar se baja desde 2018 (antes desde 2024): la primera actualización completa lo que falte.
 - Agrega dos tablas (`inversion_operacion`, `inversion_precio`): los datos cargados no cambian.
+
+## 0.7.0 — 2026-12-01
+- Página por cuenta (Cuentas → elegí una, por ejemplo "Ecogas · Barros Pasos"): todas sus facturas con fecha de
+  pago, factura y comprobante; gráfico de evolución mes a mes con la misma serie llevada a pesos de hoy por IPC;
+  último monto y variación contra el anterior; aumento en 12 meses contra la inflación del mismo período;
+  promedio mensual y total de los últimos 12 meses; total del año (y tu parte) comparado con el año anterior;
+  lo que falta pagar y el próximo vencimiento; totales por año; gastos fijos y contratos de la cuenta.
+- La lista de Cuentas muestra el último monto y el total de los últimos 12 meses. "Editar cuenta" pasa a
+  /cuentas/{id}/editar. Desde una factura, el nombre de la cuenta lleva a su página.
+- Sin cambios en la base de datos.
 
 ## 0.6.0 — 2026-12-01
 - Personal → Ganancias: importa las deducciones desde el PDF del F.572 Web de SiRADIG. Toma el total de cada
