@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block titulo %}Ganancias {{ anio }}{% endblock %}
+{% block contenido %}
+{% include "_personal_menu.html" %}
+<h1>Ganancias {{ anio }} <span class="muted">(estimación)</span></h1>
+
+{% if not tabla %}
+<div class="aviso">No hay tablas de ARCA cargadas para {{ anio }}.</div>
+{% elif not est %}
+<div class="aviso">Subí tus recibos de {{ anio }} en <a href="{{ base }}/personal/recibos">Recibos</a> para estimar el impuesto.</div>
+{% else %}
+{% if desactualizada %}<div class="aviso"><span class="estado pendiente">ojo</span> Se usan las tablas de {{ tabla.nombre }}: todavía no están las de {{ anio }}.</div>{% endif %}
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Impuesto anual estimado</div><div class="num">{{ est.impuesto|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Retenido en los recibos</div><div class="num">{{ proy.retenido|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Falta retener (estimado)</div><div class="num {{ 'mal' if falta > 0 else 'ok' }}">{{ falta|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Alícuota marginal</div><div class="num">{{ '%.0f'|format(est.alicuota_marginal * 100) }} %</div></div>
+</div>
+<p class="muted">Cada $ 100.000 más de deducciones baja el impuesto anual en {{ ahorro_100k|monto }}.
+  {% if meses %}Hasta el recibo de {{ '%02d'|format(meses) }}/{{ anio }} correspondería haber retenido cerca de {{ a_la_fecha|monto }}
+  (te retuvieron {{ proy.retenido|monto }}). Si te retuvieron bastante menos, puede ser por deducciones de SiRADIG que no cargaste acá
+  o por conceptos que no pagan el impuesto.{% endif %}</p>
+
+<h2>Cálculo</h2>
+<div class="tabla"><table>
+  <tr><td>Ganancia bruta del año{% if proy.meses_estimados %} <span class="muted">(estima {{ proy.meses_estimados|join(', ') }}{% if proy.sac2_estimado %} y el SAC de diciembre{% endif %})</span>{% endif %}</td><td class="num">{{ est.bruto|monto }}</td></tr>
+  <tr><td>− Aportes (jubilación, Ley 19.032, obra social)</td><td class="num">{{ est.aportes|monto }}</td></tr>
+  <tr><td>− Deducciones generales (SiRADIG)</td><td class="num">{{ est.generales|monto }}</td></tr>
+  <tr><td>− Ganancia no imponible y deducción especial{% if cfg.conyuge or cfg.hijos %}, cargas de familia{% endif %}</td><td class="num">{{ est.personales|monto }}</td></tr>
+  <tr><th>Ganancia neta sujeta a impuesto</th><th class="num">{{ est.neta_sujeta|monto }}</th></tr>
+  <tr><th>Impuesto (escala art. 94)</th><th class="num">{{ est.impuesto|monto }}</th></tr>
+</table></div>
+<p class="muted">Tablas: {{ tabla.nombre }}. Es una estimación para planificar; la liquidación real la hace tu empleador.</p>
+{% endif %}
+
+<h2>Deducciones que cargás en SiRADIG</h2>
+{% if est and est.deducciones %}
+<div class="tabla"><table>
+  <tr><th>Rubro</th><th class="num">Gasto anual</th><th class="num">Computable del rubro</th><th class="ocultar-movil">Regla</th><th></th></tr>
+  {% for d, a in filas %}
+  <tr><td>{{ a.rubro.nombre }}{% if d.notas %}<br><span class="muted">{{ d.notas }}</span>{% endif %}</td>
+    <td class="num">{{ d.monto|monto }}</td>
+    <td class="num">{{ a.computable|monto }}{% if a.topeado %} <span class="estado pendiente">tope</span>{% endif %}</td>
+    <td class="ocultar-movil muted">{{ a.rubro.regla }}</td>
+    <td><form method="post" action="{{ base }}/personal/ganancias/deducciones/{{ d.id }}/borrar" class="inline"><button class="peligro">Borrar</button></form></td></tr>
+  {% endfor %}
+</table></div>
+{% elif deducciones %}
+<ul>{% for d in deducciones %}<li>{{ rubros[d.rubro].nombre }}: {{ d.monto|monto }}</li>{% endfor %}</ul>
+{% else %}
+<p class="muted">Todavía no cargaste deducciones.</p>
+{% endif %}
+<form class="grid" method="post" action="{{ base }}/personal/ganancias/deducciones">
+  <input type="hidden" name="anio" value="{{ anio }}">
+  <label>Rubro <select name="rubro" id="rubro">{% for k, r in rubros.items() %}<option value="{{ k }}" title="{{ r.regla }}">{{ r.nombre }}</option>{% endfor %}</select></label>
+  <label>Gasto del año <input name="monto" id="monto" inputmode="decimal" placeholder="1.234,56" required></label>
+  <label>Nota <input name="notas" id="notas" placeholder="Opcional"></label>
+  <div class="full"><button>Agregar</button> <span class="muted">Cargá lo que pagaste en el año; la app aplica el porcentaje y el tope de cada rubro.</span></div>
+</form>
+
+<h2>Tus datos</h2>
+<form class="grid" method="post" action="{{ base }}/personal/ganancias/config">
+  <input type="hidden" name="anio" value="{{ anio }}">
+  <label><span><input type="checkbox" name="conyuge" value="1" {{ 'checked' if cfg.conyuge }}> Cónyuge o conviviente a cargo</span></label>
+  <label>Hijos a cargo <input type="number" name="hijos" min="0" max="20" value="{{ cfg.hijos }}"></label>
+  {% if conceptos %}
+  <div class="full"><strong>Conceptos que no pagan Ganancias</strong>
+    <span class="muted">Marcá los exentos (por ejemplo, un bono que en el recibo no generó retención).</span>
+    {% for cod, desc in conceptos %}
+    <label><span><input type="checkbox" name="exento" value="{{ cod }}" {{ 'checked' if cod in cfg.exentos }}> {{ cod }} · {{ desc }}</span></label>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="full"><button>Guardar</button></div>
+</form>
+{% endblock %}

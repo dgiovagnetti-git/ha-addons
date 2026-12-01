@@ -12,13 +12,24 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import ganancias as gan
 from . import recibos as rec
 from . import tarjetas as tj
 from .dolar import NOMBRES as NOMBRES_DOLAR
 from .dolar import actualizar_dolar
 from .graficos import Linea, lineas_svg
 from .indices import Serie, cargar_serie, sumar_meses
-from .models import Cuenta, Factura, ReciboConcepto, ReciboSueldo, Usuario, cuentas_visibles, facturas_visibles
+from .models import (
+    Cuenta,
+    DeduccionGanancias,
+    Factura,
+    GananciasConfig,
+    ReciboConcepto,
+    ReciboSueldo,
+    Usuario,
+    cuentas_visibles,
+    facturas_visibles,
+)
 
 log = logging.getLogger(__name__)
 MAX_PDF = 10 * 1024 * 1024
@@ -295,6 +306,96 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
                                titulo="Inflación acumulada vs aumento acumulado"),
             anual=anual, variacion=variacion, hay_recibos=bool(mensuales),
         )
+
+    # ---------- ganancias ----------
+
+    def config_ganancias(db: Session, user: Usuario, anio: int) -> GananciasConfig:
+        c = db.get(GananciasConfig, (user.id, anio))
+        if c is None:
+            c = GananciasConfig(usuario_id=user.id, anio=anio, conyuge=False, hijos=0, codigos_exentos="")
+        return c
+
+    @router.get("/ganancias", response_class=HTMLResponse)
+    def ganancias(request: Request, anio: int | None = None, user: Usuario = Depends(get_user),
+                  db: Session = Depends(get_db)):
+        h = hoy()
+        anio = anio or h.year
+        tabla = gan.tabla_para(anio)
+        cfg = config_ganancias(db, user, anio)
+        recibos = [r for r in mis_recibos(db, user) if int(r.periodo[:4]) == anio]
+        deducciones = list(db.scalars(select(DeduccionGanancias).where(
+            DeduccionGanancias.usuario_id == user.id, DeduccionGanancias.anio == anio).order_by(DeduccionGanancias.id)))
+        # Conceptos de haberes del año, para marcar los que no pagan Ganancias
+        conceptos: dict[str, str] = {}
+        for r in recibos:
+            for c in r.conceptos:
+                if c.clase == "haber":
+                    conceptos.setdefault(c.codigo, c.descripcion)
+        ctx = dict(anio=anio, tabla=tabla, cfg=cfg, deducciones=deducciones, rubros=gan.RUBROS,
+                   conceptos=sorted(conceptos.items()), est=None, proy=None)
+        if tabla and recibos:
+            proy = gan.proyectar_anio(recibos, anio, exentos=cfg.exentos)
+            # Una entrada por deducción cargada; los topes se aplican sobre el total del rubro
+            montos: dict[str, Decimal] = {}
+            for d in deducciones:
+                montos[d.rubro] = montos.get(d.rubro, Decimal(0)) + Decimal(d.monto)
+            est = gan.estimar(tabla, proy.bruto, proy.aportes, montos, cfg.conyuge, cfg.hijos)
+            por_rubro = {a.rubro.clave: a for a in est.deducciones}
+            ctx["filas"] = [(d, por_rubro[d.rubro]) for d in deducciones]
+            meses = max(int(p[5:7]) for p in proy.meses_reales) if proy.meses_reales else 0
+            parcial = gan.proyectar_anio(recibos, anio, ultimo_mes=meses, exentos=cfg.exentos)
+            a_la_fecha = gan.impuesto_a_la_fecha(tabla, est, parcial.bruto, parcial.aportes, meses)
+            ctx.update(
+                est=est, proy=proy, meses=meses, a_la_fecha=a_la_fecha,
+                falta=est.impuesto - proy.retenido,
+                ahorro_100k=est.ahorro_por(Decimal(100000)),
+                desactualizada=anio not in gan.TABLAS,
+            )
+        return render(request, "personal_ganancias.html", user, **ctx)
+
+    @router.post("/ganancias/config")
+    async def ganancias_config(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        form = await request.form()
+        anio = int(form.get("anio", hoy().year))
+        cfg = config_ganancias(db, user, anio)
+        cfg.conyuge = form.get("conyuge") == "1"
+        try:
+            cfg.hijos = max(0, min(int(form.get("hijos") or 0), 20))
+        except ValueError:
+            raise HTTPException(400, "Cantidad de hijos inválida.")
+        cfg.codigos_exentos = ",".join(sorted(str(c).upper()[:8] for c in form.getlist("exento")))
+        db.merge(cfg)
+        db.commit()
+        return redirigir(request, f"/personal/ganancias?anio={anio}")
+
+    @router.post("/ganancias/deducciones")
+    def ganancias_deduccion(request: Request, anio: int = Form(...), rubro: str = Form(...), monto: str = Form(...),
+                            notas: str = Form(""), user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        if rubro not in gan.RUBROS:
+            raise HTTPException(400, "Rubro inválido.")
+        t = monto.strip().replace("$", "").replace(" ", "")
+        if "," in t:
+            t = t.replace(".", "").replace(",", ".")
+        try:
+            valor = Decimal(t)
+        except Exception:
+            raise HTTPException(400, f"Monto inválido: {monto}")
+        if valor <= 0:
+            raise HTTPException(400, "El monto tiene que ser mayor a cero.")
+        db.add(DeduccionGanancias(usuario_id=user.id, anio=anio, rubro=rubro, monto=valor, notas=notas.strip()[:200]))
+        db.commit()
+        return redirigir(request, f"/personal/ganancias?anio={anio}")
+
+    @router.post("/ganancias/deducciones/{did}/borrar")
+    def ganancias_deduccion_borrar(request: Request, did: int, user: Usuario = Depends(get_user),
+                                   db: Session = Depends(get_db)):
+        d = db.get(DeduccionGanancias, did)
+        if d is None or d.usuario_id != user.id:
+            raise HTTPException(404, "No existe o no la podés ver.")
+        anio = d.anio
+        db.delete(d)
+        db.commit()
+        return redirigir(request, f"/personal/ganancias?anio={anio}")
 
     @router.post("/dolar/actualizar")
     def dolar_actualizar(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):

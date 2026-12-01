@@ -315,6 +315,31 @@ class ReciboConcepto(Base):
     recibo: Mapped[ReciboSueldo] = relationship(back_populates="conceptos")
 
 
+class GananciasConfig(Base):
+    """Datos para estimar Ganancias de un usuario en un año."""
+
+    __tablename__ = "ganancias_config"
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    anio: Mapped[int] = mapped_column(primary_key=True)
+    conyuge: Mapped[bool] = mapped_column(Boolean, default=False)
+    hijos: Mapped[int] = mapped_column(default=0)
+    codigos_exentos: Mapped[str] = mapped_column(String(255), default="")  # códigos separados por coma
+
+    @property
+    def exentos(self) -> set[str]:
+        return {c.strip().upper() for c in self.codigos_exentos.split(",") if c.strip()}
+
+
+class DeduccionGanancias(Base):
+    __tablename__ = "deduccion_ganancias"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
+    anio: Mapped[int] = mapped_column()
+    rubro: Mapped[str] = mapped_column(String(20))
+    monto: Mapped[Decimal] = mapped_column(Monto)  # gasto anual (antes de porcentajes y topes)
+    notas: Mapped[str] = mapped_column(String(200), default="")
+
+
 def make_session_factory(db_url: str) -> sessionmaker[Session]:
     engine = create_engine(db_url, connect_args={"check_same_thread": False})
 

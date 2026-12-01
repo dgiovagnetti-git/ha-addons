@@ -242,8 +242,84 @@ def test_graficos_con_datos(entorno):
 
 def test_paginas_personales_cargan(entorno):
     _, client = entorno
-    for ruta in ["/personal", "/personal/recibos", "/personal/tarjetas", "/personal/graficos"]:
+    for ruta in ["/personal", "/personal/recibos", "/personal/tarjetas", "/personal/graficos", "/personal/ganancias"]:
         r = client.get(ruta, headers=ANA)
         assert r.status_code == 200, ruta
         assert 'href="/ing/personal"' in r.text
     assert client.get("/personal").status_code == 401
+
+
+# ---------- ganancias ----------
+
+def test_escala_y_deducciones():
+    from gestion_hogar import ganancias as gan
+    t = gan.TABLAS[2026]
+    assert gan.impuesto_escala(t, Decimal(0)) == (Decimal(0), Decimal(0))
+    imp, marg = gan.impuesto_escala(t, Decimal("10000000"))
+    # tramo 19 %: 1.051.718,57 + 19 % sobre (10.000.000 − 9.758.213,49)
+    assert imp == (Decimal("1051718.57") + (Decimal("10000000") - Decimal("9758213.49")) * Decimal("0.19")).quantize(Decimal("0.01"))
+    assert marg == Decimal("0.19")
+    ded = gan.aplicar_deducciones(t, {"alquiler": Decimal("30000000"), "prepaga": Decimal("5000000"),
+                                      "indumentaria": Decimal("100000")}, Decimal("40000000"))
+    por = {d.rubro.clave: d for d in ded}
+    assert por["alquiler"].computable == t.ganancia_no_imponible and por["alquiler"].topeado  # 40 % topeado
+    assert por["prepaga"].computable == Decimal("2000000.00")  # 5 % de 40 M
+    assert por["indumentaria"].computable == Decimal("100000.00") and not por["indumentaria"].topeado
+    est = gan.estimar(t, Decimal("40000000"), Decimal("6000000"), {"indumentaria": Decimal("100000")}, hijos=1)
+    assert est.personales == t.ganancia_no_imponible + t.deduccion_especial + t.hijo
+    assert est.ahorro_por(Decimal("100000")) == (Decimal("100000") * est.alicuota_marginal).quantize(Decimal("0.01"))
+
+
+def test_proyeccion_exentos_y_ajuste():
+    from types import SimpleNamespace as NS
+
+    from gestion_hogar import ganancias as gan
+
+    def c(cod, desc, clase, monto, cant=None):
+        return NS(codigo=cod, descripcion=desc, clase=clase, monto=Decimal(monto), cantidad=cant)
+
+    def r(per, tipo, conceptos):
+        hab = sum(x.monto for x in conceptos if x.clase == "haber")
+        apo = sum(x.monto for x in conceptos if x.clase == "aporte")
+        return NS(periodo=per, tipo=tipo, haberes=hab, aportes=apo, conceptos=conceptos,
+                  ganancias=sum(x.monto for x in conceptos if x.clase == "ganancias"))
+
+    recibos = [
+        r("2026-01", "mensual", [c("0100", "Sueldo", "haber", 1000, Decimal(30)), c("0160", "Bonificación especial", "haber", 500),
+                                 c("/321", "Aporte", "aporte", 110), c("/4T2", "Impuesto", "ganancias", 10)]),
+        r("2026-02", "mensual", [c("0100", "Sueldo", "haber", 1000, Decimal(30)), c("/321", "Aporte", "aporte", 110),
+                                 c("/40C", "Dif.imp.pago/dev. año a", "ganancias", -50), c("/4T2", "Impuesto", "ganancias", 20)]),
+        r("2026-06", "sac", [c("/S02", "S.A.C.", "haber", 500), c("/325", "Aporte", "aporte", 55)]),
+    ]
+    p = gan.proyectar_anio(recibos, 2026, exentos={"0160"})
+    assert p.retenido == Decimal(30)  # el ajuste del año anterior no cuenta
+    assert p.meses_estimados == [f"2026-{m:02d}" for m in range(3, 13)]
+    # 2 meses reales + 10 estimados de 1000 + SAC 1 (500) + SAC 2 estimado (500); el bono exento no suma
+    assert p.bruto == Decimal(1000 * 12 + 500 + 500)
+    assert gan.proyectar_anio(recibos, 2026, ultimo_mes=2, exentos=set()).bruto == Decimal(2500 + 500)
+
+
+def test_pagina_ganancias(entorno):
+    s, client = entorno
+    r = client.get("/personal/ganancias", headers=ANA)
+    assert r.status_code == 200 and "Subí tus recibos" in r.text
+    client.post("/personal/recibos", headers=ANA, files=[_pdf("a.pdf", RECIBO_VIEJO), _pdf("b.pdf", RECIBO_NUEVO)])
+    r = client.post("/personal/ganancias/deducciones", headers=ANA,
+                    data={"anio": "2026", "rubro": "indumentaria", "monto": "150.000,00", "notas": "zapatos"})
+    assert r.status_code == 303
+    assert client.post("/personal/ganancias/deducciones", headers=ANA,
+                       data={"anio": "2026", "rubro": "inventado", "monto": "1"}).status_code == 400
+    r = client.post("/personal/ganancias/config", headers=ANA,
+                    data={"anio": "2026", "hijos": "1", "exento": ["0263"]})
+    assert r.status_code == 303
+    r = client.get("/personal/ganancias?anio=2026", headers=ANA)
+    assert r.status_code == 200
+    assert "Impuesto anual estimado" in r.text and "zapatos" in r.text and "150.000,00" in r.text
+    assert 'value="0263" checked' in r.text
+    with make_session_factory(f"sqlite:///{s.db_path}")() as db:
+        from gestion_hogar.models import DeduccionGanancias
+        did = db.query(DeduccionGanancias).one().id
+    # Beto no ve ni borra lo de Ana
+    assert "zapatos" not in client.get("/personal/ganancias?anio=2026", headers=BETO).text
+    assert client.post(f"/personal/ganancias/deducciones/{did}/borrar", headers=BETO).status_code == 404
+    assert client.post(f"/personal/ganancias/deducciones/{did}/borrar", headers=ANA).status_code == 303
