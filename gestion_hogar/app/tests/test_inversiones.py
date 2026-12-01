@@ -93,7 +93,7 @@ def test_no_vende_mas_de_lo_que_tiene():
 def test_csv():
     ops = inv.parsear_csv(
         "fecha;tipo;ticker;clase;moneda;cantidad;precio;comision;tipo_cambio;id_origen\n"
-        "10/03/2026;compra;aaa;cedear;USD;100;12,5;1;1.250;x:1\n"
+        "10/03/2026;compra;aaa;cedear;USD;100;12,5;1;1.250,00;x:1\n"
         "2026-04-01;v;AAA;cedear;ARS;40;13;;;x:2\n"
         "2026-04-02;ajuste;AAA;cedear;ARS;60;;;;\n", "u")
     assert [o.tipo for o in ops] == ["compra", "venta", "ajuste"]
@@ -101,9 +101,10 @@ def test_csv():
     assert ops[0].tipo_cambio == Decimal(1250) and ops[0].id_origen == "x:1"
     assert ops[1].comision == 0 and ops[1].tipo_cambio is None
     assert ops[2].precio == 0 and ops[2].id_origen is None
-    sin_encabezado = inv.parsear_csv("2026-01-02,compra,BBB,accion,ARS,1,1.000", "u")
-    assert sin_encabezado[0].precio == Decimal(1000)
-    assert inv.a_decimal("0.625") == Decimal("0.625") and inv.a_decimal("12.5") == Decimal("12.5")
+    sin_encabezado = inv.parsear_csv("2026-01-02\tcompra\tBBB\taccion\tUSD\t1\t1.615", "u")
+    assert sin_encabezado[0].precio == Decimal("1.615")
+    assert inv.a_decimal("0.625") == Decimal("0.625") and inv.a_decimal("1.234,5") == Decimal("1234.5")
+    assert inv.a_decimal("12.500.000") == Decimal(12500000)
     with pytest.raises(inv.OperacionInvalida, match="Fila 1"):
         inv.parsear_csv("2026-01-02;regalo;BBB;accion;ARS;1;1", "u")
 

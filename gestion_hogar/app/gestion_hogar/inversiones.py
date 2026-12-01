@@ -60,8 +60,9 @@ def a_decimal(txt: str | Decimal | int | float | None, campo: str = "valor") -> 
         raise OperacionInvalida(f"Falta {campo}.")
     if "," in t:
         t = t.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3})+", t):  # 1.000 o 12.500.000: puntos de miles
+    elif re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3}){2,}", t):  # 12.500.000: puntos de miles
         t = t.replace(".", "")
+    # Un solo punto es decimal (1.615 = uno coma seiscientos quince, típico de precios en dólares)
     try:
         return Decimal(t)
     except InvalidOperation:
