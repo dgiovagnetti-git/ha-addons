@@ -201,6 +201,13 @@ CLAVES_CUENTA = {
     "naranja": ["naranja"],
 }
 
+# Tipo de cuenta que también hace candidata a una cuenta, aunque su nombre no tenga ninguna de las palabras de arriba
+# (por ejemplo, una cuenta de tipo expensas que se llama "Lote Río Ceballos").
+TIPOS_CUENTA = {
+    "consorcioabierto": {"expensas"},
+    "cedulon": {"expensas"},
+}
+
 
 def proveedor_de(remitente: str, cedulones: list[str] | tuple = ()) -> str | None:
     r = remitente.lower()

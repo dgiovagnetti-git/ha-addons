@@ -427,3 +427,18 @@ def test_relee_mail_descartado_antes_del_arreglo(entorno):
     res = correo.leer_casilla(db, s, cfg, date(2026, 12, 2), buscar=lambda _c, _d, ya: iter([m] if m.message_id not in ya else []))
     assert res["facturas"] == 1
     assert db.query(MailLeido).filter_by(message_id=m.message_id).one().resultado == "factura"
+
+
+def test_expensas_en_cuenta_de_tipo_expensas_con_otro_nombre():
+    # La cuenta del lote se llama de cualquier forma; alcanza con que sea de tipo expensas y tenga la unidad
+    lote = Cuenta(id=1, proveedor="Lote Río Ceballos", tipo="expensas", numero="M1 L2", reparto_id=1, activa=True)
+    depto = Cuenta(id=2, proveedor="Brandalessi", tipo="expensas", numero="1234/5", reparto_id=1, activa=True)
+    luz = Cuenta(id=3, proveedor="EPEC", tipo="servicio", reparto_id=1, activa=True)
+    [lec] = lm.leer_consorcioabierto("Expensas Diciembre - LOS ALAMOS", CONSORCIO)
+    assert correo.elegir_cuenta([luz, depto, lote], lec) == (lote, "")
+
+
+def test_expensas_por_unidad_aunque_la_cuenta_no_sea_de_expensas():
+    lote = Cuenta(id=1, proveedor="Exp Lote", tipo="otro", numero="M1 L2", reparto_id=1, activa=True)
+    [lec] = lm.leer_consorcioabierto("Expensas Diciembre - LOS ALAMOS", CONSORCIO)
+    assert correo.elegir_cuenta([lote], lec) == (lote, "")

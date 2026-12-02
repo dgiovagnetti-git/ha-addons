@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.10.2 — 2026-12-02
+- **Expensas a la cuenta correcta:** las expensas de ConsorcioAbierto y los cedulones van también a cuentas de
+  tipo "expensas" aunque su nombre no diga "expensas" ni "consorcio" (por ejemplo "Lote Río Ceballos" o
+  "Exp Lote"). Y si una cuenta tiene cargado como número o alias exactamente la unidad o el consorcio que trae el
+  mail (por ejemplo "M23 L10"), se usa esa, se llame como se llame.
+- En Correo, la columna "Detalle" (por qué un mail quedó sin cargar) ahora se ve también en el celular.
+
 ## 0.10.1 — 2026-12-02
 - **Expensas de ConsorcioAbierto:** el mail se descartaba como "no trae monto ni vencimiento". La app lee la
   versión HTML del mail, donde la fecha y el monto de cada vencimiento van en negrita, y al pasarla a texto
