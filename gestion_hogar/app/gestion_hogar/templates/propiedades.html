@@ -10,7 +10,8 @@
     <td><form id="prop{{ p.id }}" method="post" action="{{ base }}/propiedades"><input type="hidden" name="id" value="{{ p.id }}"></form>
       <input form="prop{{ p.id }}" name="nombre" value="{{ p.nombre }}" required></td>
     <td><input form="prop{{ p.id }}" name="notas" value="{{ p.notas }}"></td>
-    <td><button form="prop{{ p.id }}" class="secundario">Guardar</button></td>
+    <td class="nowrap"><button form="prop{{ p.id }}" class="secundario">Guardar</button>
+      <a class="boton secundario" href="{{ base }}/exportar?propiedad={{ p.id }}">Comprobantes</a></td>
   </tr>
   {% else %}
   <tr><td colspan="3" class="muted">Todavía no hay propiedades.</td></tr>

@@ -14,6 +14,7 @@ class Settings:
     notify_service: str = ""
     dias_aviso: list[int] = field(default_factory=lambda: [5, 1])
     hora_tareas: int = 9
+    umbral_aumento: int = 30  # % sobre el promedio (ajustado por IPC) para avisar de una factura que subió de golpe
     supervisor_token: str = ""
     ha_api_url: str = "http://supervisor/core/api"
     tz: ZoneInfo = ZoneInfo("America/Argentina/Cordoba")
@@ -45,6 +46,7 @@ def load_settings() -> Settings:
         notify_service=opts.get("notify_service", ""),
         dias_aviso=list(opts.get("dias_aviso", [5, 1])),
         hora_tareas=int(opts.get("hora_tareas", 9)),
+        umbral_aumento=int(opts.get("umbral_aumento", 30)),
         supervisor_token=os.environ.get("SUPERVISOR_TOKEN", ""),
         tz=tz,
         dev_user=os.environ.get("GH_DEV_USER", ""),

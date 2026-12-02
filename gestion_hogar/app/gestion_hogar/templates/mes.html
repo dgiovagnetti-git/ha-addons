@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block titulo %}Cierre de {{ cierre.nombre }}{% endblock %}
+{% macro var(x) %}{% if x is not none %}<span class="{{ 'mal' if x > 0 else 'ok' }}">{{ x|pct(true) }}</span>{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
+{% block contenido %}
+<h1>Cierre de {{ cierre.nombre }}</h1>
+<form class="filtros" method="get" action="{{ base }}/mes">
+  <a class="boton secundario" href="{{ base }}/mes?mes={{ mes_ant }}" aria-label="Mes anterior">←</a>
+  <label>Mes <input type="month" name="mes" value="{{ periodo }}"></label>
+  <a class="boton secundario" href="{{ base }}/mes?mes={{ mes_sig }}" aria-label="Mes siguiente">→</a>
+  <button class="secundario">Ver</button>
+</form>
+
+{% set t = cierre.total %}
+{% set anio_ant = (periodo[:4]|int) - 1 %}
+<div class="tarjetas">
+  <div class="tarjeta"><div class="lbl">Tu parte del mes</div><div class="num">{{ t.mi_parte|monto }}</div>
+    <div class="lbl">Total de las facturas: {{ t.total|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">Contra {{ nombre_mes(anio_ant ~ periodo[4:]) }}</div>
+    <div class="num">{{ var(t.variacion_real if t.variacion_real is not none else t.variacion) }}</div>
+    <div class="lbl">{% if t.anterior is not none %}{{ t.anterior|monto }} entonces{% if t.anterior_real %} · {{ t.anterior_real|monto }} en pesos de este mes{% endif %}{% else %}Sin datos del año anterior{% endif %}</div>
+    {% if cierre.inflacion is not none %}<div class="lbl">Inflación en 12 meses: {{ cierre.inflacion|pct }}</div>{% endif %}</div>
+  {% if t.presupuesto %}
+  <div class="tarjeta"><div class="lbl">Presupuesto</div>
+    <div class="num {{ 'mal' if t.uso_presupuesto > 100 else 'ok' }}">{{ t.uso_presupuesto|pct }}</div>
+    <div class="lbl">{{ t.presupuesto|monto }} · {{ 'te pasaste por' if t.mi_parte > t.presupuesto else 'te quedan' }} {{ (t.presupuesto - t.mi_parte)|abs|monto }}</div></div>
+  {% endif %}
+  <div class="tarjeta"><div class="lbl">Falta pagar (tu parte)</div><div class="num {{ 'mal' if t.pendiente }}">{{ t.pendiente|monto }}</div></div>
+</div>
+<p class="muted">"Real" compara contra el mismo mes del año anterior llevado a pesos de este mes con el IPC. En verde, lo que bajó; en rojo, lo que subió.</p>
+
+<h2>Por propiedad</h2>
+<div class="tabla"><table>
+  <thead><tr><th>Propiedad</th><th class="num">Tu parte</th><th class="num ocultar-movil">Año anterior</th><th class="num">Real</th><th class="num">Presupuesto</th><th class="num ocultar-movil">Falta pagar</th></tr></thead>
+  <tbody>
+  {% for g in cierre.grupos %}
+  <tr>
+    <td class="t-titulo">{{ g.nombre }}</td>
+    <td class="num t-monto">{{ g.mi_parte|monto }}</td>
+    <td class="num ocultar-movil">{{ g.anterior|monto if g.anterior is not none else '—' }}</td>
+    <td class="num">{{ var(g.variacion_real if g.variacion_real is not none else g.variacion) }}</td>
+    <td class="num">{% if g.presupuesto %}<span class="{{ 'mal' if g.uso_presupuesto > 100 else 'ok' }}">{{ g.uso_presupuesto|pct }}</span> <span class="muted">de {{ g.presupuesto|monto }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td class="num ocultar-movil">{{ g.pendiente|monto if g.pendiente else '' }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">No hay facturas de este mes.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% for g in cierre.grupos if g.facturas %}
+<details>
+  <summary>{{ g.nombre }}: {{ g.facturas|length }} {{ 'factura' if g.facturas|length == 1 else 'facturas' }}</summary>
+  {% with facturas=g.facturas %}{% include "_tabla_facturas.html" %}{% endwith %}
+  {% if g.propiedad_id != sin_propiedad %}<p><a class="boton secundario" href="{{ base }}/exportar/comprobantes.zip?mes={{ periodo }}&propiedad_id={{ g.propiedad_id }}">Bajar los comprobantes de {{ g.nombre }}</a></p>{% endif %}
+</details>
+{% endfor %}
+
+<h2>Últimos 12 meses</h2>
+<div class="tabla"><table>
+  <thead><tr><th>Mes</th><th class="num">Tu parte</th>{% if t.presupuesto %}<th class="num">Presupuesto</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p, v in cierre.historia|reverse %}
+  <tr><td><a href="{{ base }}/mes?mes={{ p }}">{{ nombre_mes(p) }}</a></td><td class="num">{{ v|monto }}</td>
+    {% if t.presupuesto %}<td class="num">{% if v %}<span class="{{ 'mal' if v > t.presupuesto else 'ok' }}">{{ (v / t.presupuesto * 100)|pct }}</span>{% endif %}</td>{% endif %}</tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Presupuesto mensual</h2>
+<p class="muted">Cuánto pensás gastar por mes, tu parte, en cada propiedad. Vacío o 0 = sin presupuesto. Es el mismo todos los meses.</p>
+<form class="grid" method="post" action="{{ base }}/mes/presupuesto">
+  <input type="hidden" name="mes" value="{{ periodo }}">
+  {% for p in propiedades %}
+  <label>{{ p.nombre }} <input name="p_{{ p.id }}" inputmode="decimal" value="{{ '%.2f'|format(presupuestos[p.id])|replace('.', ',') if presupuestos.get(p.id) else '' }}" placeholder="0"></label>
+  {% endfor %}
+  <label>Sin propiedad <input name="p_{{ sin_propiedad }}" inputmode="decimal" value="{{ '%.2f'|format(presupuestos[sin_propiedad])|replace('.', ',') if presupuestos.get(sin_propiedad) else '' }}" placeholder="0"></label>
+  <div class="full"><button>Guardar presupuesto</button></div>
+</form>
+{% endblock %}

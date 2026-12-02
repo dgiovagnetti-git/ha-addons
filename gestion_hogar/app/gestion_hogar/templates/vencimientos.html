@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block titulo %}Vencimientos{% endblock %}
+{% block contenido %}
+<h1>Vencimientos</h1>
+<p class="muted">Lo que vence y no es una factura: VTV, seguro, licencia, garantías, matafuegos. Te avisa los días antes
+que elijas, el día que vence y al día siguiente si no lo renovaste. Son solo tuyos.</p>
+
+<div class="tabla"><table>
+  <thead><tr><th>Vence</th><th>Qué</th><th class="ocultar-movil">Se repite</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {% for v in activos %}
+  {% set dias = (v.fecha - hoy).days %}
+  <tr data-estado="{{ 'vencida' if dias < 0 else 'pendiente' }}">
+    <td class="nowrap">{{ v.fecha|fecha }}</td>
+    <td class="t-titulo"><strong>{{ v.titulo }}</strong> <span class="muted">{{ categorias[v.categoria] }}{% if v.propiedad %} · {{ v.propiedad.nombre }}{% endif %}</span>
+      {% if v.archivo %}<a href="{{ base }}/vencimientos/{{ v.id }}/archivo" title="Ver adjunto">📎</a>{% endif %}
+      {% if v.notas %}<br><span class="muted">{{ v.notas }}</span>{% endif %}</td>
+    <td class="ocultar-movil">{{ ('cada %d meses'|format(v.repetir_meses)) if v.repetir_meses else 'no' }}</td>
+    <td>{% if dias < 0 %}<span class="estado vencida">vencido</span>{% elif dias <= v.dias_aviso %}<span class="estado pendiente">en {{ dias }} días</span>{% else %}<span class="estado pagada">al día</span>{% endif %}</td>
+    <td>
+      <details><summary>Renovar</summary>
+        <form method="post" action="{{ base }}/vencimientos/{{ v.id }}/renovar" enctype="multipart/form-data">
+          <label>Nueva fecha <input type="date" name="fecha" {{ 'required' if not v.repetir_meses }}></label>
+          {% if v.repetir_meses %}<p class="muted">Vacío = {{ v.repetir_meses }} meses después.</p>{% endif %}
+          <label>Comprobante o póliza nueva <input type="file" name="archivo" accept=".pdf,image/*"></label>
+          <button>Renovado</button>
+        </form>
+        <form class="inline" method="post" action="{{ base }}/vencimientos/{{ v.id }}/baja"><button class="secundario">Dar de baja</button></form>
+      </details>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">Todavía no cargaste ninguno.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Agregar</h2>
+<form class="grid" method="post" action="{{ base }}/vencimientos" enctype="multipart/form-data">
+  <label>Qué vence <input name="titulo" required placeholder="VTV del auto, seguro del hogar…"></label>
+  <label>Tipo <select name="categoria">{% for k, n in categorias.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+  <label>Fecha de vencimiento <input type="date" name="fecha" required></label>
+  <label>Se repite cada (meses) <input type="number" name="repetir_meses" min="0" max="240" value="12"></label>
+  <label>Avisar días antes <input type="number" name="dias_aviso" min="0" max="365" value="15"></label>
+  <label>Propiedad (opcional) <select name="propiedad_id"><option value="">—</option>{% for p in propiedades %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}</select></label>
+  <label class="full">Notas <input name="notas" placeholder="Compañía, n.º de póliza, dónde está la garantía…"></label>
+  <label class="full">Adjunto (PDF o foto) <input type="file" name="archivo" accept=".pdf,image/*"></label>
+  <div class="full"><button>Agregar</button> <span class="muted">0 meses = no se repite (por ejemplo, una garantía).</span></div>
+</form>
+
+{% if bajas %}
+<details><summary>Dados de baja ({{ bajas|length }})</summary>
+<div class="tabla"><table>
+  <thead><tr><th>Qué</th><th>Fecha</th><th></th></tr></thead>
+  <tbody>
+  {% for v in bajas %}
+  <tr><td class="t-titulo">{{ v.titulo }}</td><td>{{ v.fecha|fecha }}</td>
+    <td class="nowrap"><form class="inline" method="post" action="{{ base }}/vencimientos/{{ v.id }}/baja"><button class="secundario">Reactivar</button></form>
+      <form class="inline" method="post" action="{{ base }}/vencimientos/{{ v.id }}/borrar" onsubmit="return confirm('¿Borrarlo?')"><button class="peligro">Borrar</button></form></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+</details>
+{% endif %}
+{% endblock %}

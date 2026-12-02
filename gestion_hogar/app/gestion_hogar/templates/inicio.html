@@ -17,6 +17,18 @@
   </div>
 </section>
 
+{% if faltantes or aumentos %}
+<h2>Para revisar</h2>
+{% for x in faltantes %}
+<div class="aviso"><span class="estado pendiente">no llegó</span> <a href="{{ base }}/cuentas/{{ x.cuenta.id }}"><strong>{{ x.cuenta.nombre }}</strong></a>:
+  falta la factura de {{ x.periodo }}; suele vencer alrededor del {{ x.esperada|fecha }}.</div>
+{% endfor %}
+{% for a in aumentos %}
+<div class="aviso"><span class="estado vencida">suba</span> <a href="{{ base }}/facturas/{{ a.factura.id }}"><strong>{{ a.factura.cuenta.nombre }} · {{ a.factura.periodo }}</strong></a>:
+  {{ a.factura.monto|monto }}, {{ a.porcentaje|pct(true) }} contra el promedio de las anteriores{% if a.ajustado_ipc %} ajustado por inflación{% endif %}.</div>
+{% endfor %}
+{% endif %}
+
 {% if vencidas %}
 <h2>Vencidas</h2>
 {% with facturas=vencidas %}{% include "_tabla_facturas.html" %}{% endwith %}
@@ -25,8 +37,22 @@
 <h2>Próximos vencimientos</h2>
 {% with facturas=proximas %}{% include "_tabla_facturas.html" %}{% endwith %}
 
+{% if vencimientos %}
+<h2>Otros vencimientos</h2>
+<div class="tabla"><table>
+  <thead><tr><th>Vence</th><th>Qué</th><th></th></tr></thead>
+  <tbody>
+  {% for v in vencimientos %}
+  <tr><td class="nowrap">{{ v.fecha|fecha }}</td><td class="t-titulo"><a href="{{ base }}/vencimientos">{{ v.titulo }}</a></td>
+    <td>{% if v.fecha < hoy %}<span class="estado vencida">vencido</span>{% else %}<span class="estado pendiente">en {{ (v.fecha - hoy).days }} días</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
 <div class="acciones">
   <a class="boton" href="{{ base }}/facturas/nueva">Cargar factura</a>
   <a class="boton secundario" href="{{ base }}/facturas">Ver el mes</a>
+  <a class="boton secundario" href="{{ base }}/mes">Cierre de mes</a>
 </div>
 {% endblock %}

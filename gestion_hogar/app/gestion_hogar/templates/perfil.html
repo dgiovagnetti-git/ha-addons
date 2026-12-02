@@ -10,8 +10,25 @@
   <div class="full"><button>Guardar</button></div>
 </form>
 
+<h2 id="calendario">Home Assistant</h2>
+<p>La app publica estos sensores en Home Assistant (se actualizan cada hora), para usarlos en un panel o en automatizaciones:</p>
+<ul>{% for s in sensores %}<li><code>{{ s }}</code></li>{% endfor %}</ul>
+<p><strong>Calendario de vencimientos.</strong> Tus facturas (de 6 meses atrás a un año adelante) y tus otros vencimientos, en un calendario de HA:</p>
+{% if calendario %}
+<ol>
+  <li>En HA: Ajustes → Dispositivos y servicios → Agregar integración → <strong>Calendario remoto</strong> (Remote Calendar).</li>
+  <li>Nombre: "Vencimientos del hogar". URL: <input readonly value="{{ calendario }}" onclick="this.select()" style="width:100%"></li>
+</ol>
+<p class="muted">La dirección solo funciona dentro de Home Assistant (red interna) y tiene una clave larga. Si la compartiste por error, generá otra: la anterior deja de andar.</p>
+<form method="post" action="{{ base }}/perfil/calendario" class="acciones"><button class="secundario">Generar otra dirección</button></form>
+{% else %}
+<form method="post" action="{{ base }}/perfil/calendario" class="acciones"><button>Crear mi calendario</button></form>
+{% endif %}
+
 <h2>Tareas</h2>
-<p class="muted">Todos los días la app genera los gastos fijos y alquileres del mes, baja el ICL y el IPC y manda los avisos.</p>
+<p class="muted">Todos los días la app genera los gastos fijos y alquileres del mes, baja el ICL y el IPC y manda los avisos:
+vencimientos (los días configurados, el día que vence y al día siguiente si quedó sin pagar), facturas que no llegaron,
+subas fuera de lo normal, tus otros vencimientos y, los primeros días de cada mes, el cierre del mes anterior.</p>
 <form method="post" action="{{ base }}/tareas" class="acciones"><button class="secundario">Correr ahora</button></form>
 {% if resultado %}<pre class="aviso">{{ resultado }}</pre>{% endif %}
 {% endblock %}
