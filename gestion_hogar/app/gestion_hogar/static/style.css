@@ -314,3 +314,7 @@ svg.grafico .serie-5 { stroke: var(--serie-5); } svg.grafico circle.serie-5, svg
   .barra { display: none; }
   body { background: #fff; }
 }
+
+/* 0.10.0: casilla de verificación dentro de una grilla de formulario */
+label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+label.check input { width: auto; min-height: 0; }

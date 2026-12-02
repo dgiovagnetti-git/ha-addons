@@ -1,5 +1,5 @@
 name: Gestión del Hogar
-version: "0.9.1"
+version: "0.10.0"
 slug: gestion_hogar
 description: Facturas, vencimientos, comprobantes y alquileres del hogar
 url: https://github.com/dgiovagnetti-git/ha-addons
@@ -20,8 +20,10 @@ options:
     - 5
     - 1
   hora_tareas: 9
+  umbral_aumento: 30
 schema:
   notify_service: str
   dias_aviso:
     - int(0,60)
   hora_tareas: int(0,23)
+  umbral_aumento: int(5,500)?

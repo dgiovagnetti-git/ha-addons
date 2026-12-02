@@ -8,3 +8,6 @@ configuration:
   hora_tareas:
     name: Hora de las tareas diarias
     description: Hora (0 a 23) en que se generan los gastos del mes, se bajan los índices y se mandan los avisos.
+  umbral_aumento:
+    name: Aviso de aumento raro (%)
+    description: Avisa cuando una factura supera en este porcentaje al promedio de las tres anteriores de la cuenta, ajustadas por inflación.

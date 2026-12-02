@@ -128,3 +128,19 @@ Home Assistant. No guarda claves de bancos ni de portales; sí la contraseña de
 
 Cuando el índice de una fecha todavía no salió, la app lo estima con la variación de los últimos meses y lo
 marca con un asterisco. El alquiler del mes se corrige solo si sale el dato y todavía no se pagó.
+
+
+## Alertas, cierre de mes, descargas y vencimientos (versión 0.10)
+
+- **Para revisar** (en Inicio y por aviso): facturas que no llegaron (la app aprende cada cuánto llega cada cuenta;
+  hacen falta 3 facturas) y subas de más del `umbral_aumento` % sobre el promedio de las tres anteriores, ajustado
+  por IPC.
+- **Cierre de mes:** Más → Cierre de mes. El presupuesto se carga abajo de todo, por propiedad (tu parte, por mes).
+- **Descargas:** Más → Descargas. Comprobantes de una propiedad en un mes, o el año completo.
+- **Vencimientos:** Más → Vencimientos. Son de cada usuario.
+- **Calendario en HA:** en Mi perfil, "Crear mi calendario". Copiá la dirección y agregala en Ajustes →
+  Dispositivos y servicios → Agregar integración → Calendario remoto. La dirección solo funciona dentro de la red
+  interna de Home Assistant.
+- **Sensores:** `sensor.hogar_<tu_nombre>_a_pagar_mes` (con la lista de facturas en los atributos),
+  `sensor.hogar_<tu_nombre>_vencidas` y `sensor.hogar_<tu_nombre>_proximo_vencimiento`. Se publican cada hora; si
+  HA se reinicia, reaparecen en la hora siguiente.

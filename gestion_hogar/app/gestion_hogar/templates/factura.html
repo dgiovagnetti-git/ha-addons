@@ -13,6 +13,7 @@
   <div class="tarjeta"><div class="lbl">Mi parte ({{ factura.cuenta.reparto.nombre }})</div>
     <div class="num">{{ (factura.monto_vigente(hoy) * factura.cuenta.reparto.porcentaje_de(user.id) / 100)|monto }}</div></div>
 </div>
+{% if suba %}<div class="aviso"><span class="estado vencida">suba</span> {{ suba.porcentaje|pct(true) }} contra el promedio de las {{ suba.comparadas }} anteriores{% if suba.ajustado_ipc %}, ajustado por inflación{% endif %} ({{ suba.promedio|monto }}). Revisá que la lectura o el consumo sean correctos.</div>{% endif %}
 {% if factura.cuenta.numero %}<p class="muted">Cuenta n.º {{ factura.cuenta.numero }}</p>{% endif %}
 {% if factura.notas %}<p class="muted">{{ factura.notas }}</p>{% endif %}
 {% if factura.archivo %}<p><a class="boton secundario" href="{{ base }}/archivos/factura/{{ factura.id }}">Ver factura adjunta</a></p>{% endif %}

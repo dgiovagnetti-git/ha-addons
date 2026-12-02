@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Descargas{% endblock %}
+{% block contenido %}
+<h1>Descargas</h1>
+
+<h2>Comprobantes de una propiedad</h2>
+<p class="muted">Un ZIP con los comprobantes de pago del mes, por ejemplo para rendirle a la inmobiliaria, y un resumen
+(resumen.csv) con cada factura, cuánto se pagó y cuándo.</p>
+<form class="grid" method="get" action="{{ base }}/exportar/comprobantes.zip">
+  <label>Propiedad
+    <select name="propiedad_id">
+      {% for p in propiedades %}<option value="{{ p.id }}" {{ 'selected' if propiedad_sel == p.id|string }}>{{ p.nombre }}</option>{% endfor %}
+      <option value="{{ sin_propiedad }}">Sin propiedad</option>
+      <option value="todas">Todas</option>
+    </select></label>
+  <label>Mes <input type="month" name="mes" value="{{ mes }}" required></label>
+  <label>Qué entra
+    <select name="criterio">
+      <option value="periodo">Facturas de ese período</option>
+      <option value="pago">Pagos hechos en ese mes</option>
+    </select></label>
+  <label class="check"><input type="checkbox" name="facturas" value="1"> Incluir también las facturas</label>
+  <div class="full"><button>Descargar ZIP</button></div>
+</form>
+
+<h2>El año completo</h2>
+<p class="muted">Todas las facturas y comprobantes del año, en carpetas por propiedad y cuenta, con el resumen en CSV
+(se abre con Excel). Sirve como respaldo, para el contador o para un reclamo.</p>
+<form class="grid" method="get" action="{{ base }}/exportar/anio.zip">
+  <label>Año <select name="anio">{% for a in anios %}<option>{{ a }}</option>{% endfor %}</select></label>
+  <label>Propiedad
+    <select name="propiedad_id">
+      <option value="todas">Todas</option>
+      {% for p in propiedades %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
+      <option value="{{ sin_propiedad }}">Sin propiedad</option>
+    </select></label>
+  <div class="full"><button>Descargar ZIP</button></div>
+</form>
+<p class="muted">Solo entran las cuentas que compartís (las mismas que ves en Facturas).</p>
+{% endblock %}

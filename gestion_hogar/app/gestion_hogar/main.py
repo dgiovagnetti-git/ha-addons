@@ -5,13 +5,13 @@ import logging
 import secrets
 import uuid
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -21,7 +21,12 @@ from . import importar as imp
 from .alquiler import proyectar
 from .config import Settings, load_settings
 from .indices import cargar_serie, sumar_meses
+from .alertas import aumento, faltantes
 from .correo import crear_router as crear_router_correo
+from .exportar import crear_router as crear_router_exportar
+from .ha import armar_ics, datos_calendario, estado_mes, sensores, token_de, url_calendario
+from .mes import crear_router as crear_router_mes
+from .vencimientos import crear_router as crear_router_vencimientos
 from .inversiones import crear_router as crear_router_inversiones
 from .anios import elegir_anios
 from .graficos import Linea, lineas_svg, por_mes_del_anio
@@ -31,20 +36,24 @@ from .models import (
     FUENTES,
     INDICES,
     TIPOS_CUENTA,
+    AvisoEnviado,
+    CalendarioToken,
     Contrato,
     Cuenta,
     Factura,
     GastoFijo,
+    MailLeido,
     Pago,
     Propiedad,
     Reparto,
     RepartoParte,
     Usuario,
+    Vencimiento,
     cuentas_visibles,
     facturas_visibles,
     make_session_factory,
 )
-from .tareas import correr_tareas, fmt_monto
+from .tareas import correr_tareas, facturas_para_alertas, fmt_monto, sensores_cada_hora
 
 log = logging.getLogger("gestion_hogar")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -69,6 +78,8 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
             )
             # Una corrida al arrancar, en segundo plano
             scheduler.add_job(correr_tareas, args=[SessionLocal, settings], id="arranque")
+            scheduler.add_job(sensores_cada_hora, "interval", hours=1, args=[SessionLocal, settings],
+                              id="sensores", replace_existing=True)
             scheduler.start()
         yield
         if scheduler.running:
@@ -180,20 +191,26 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         h = hoy()
         desde = sumar_meses(h, -3)
         facturas = list(db.scalars(facturas_visibles(user.id).where(Factura.vencimiento >= desde)))
-        abiertas = sorted([f for f in facturas if not f.pagada], key=lambda f: f.proximo_vencimiento(h))
-        vencidas = [f for f in abiertas if f.estado(h) == "vencida"]
-        proximas = [f for f in abiertas if f.estado(h) == "pendiente"]
-        periodo = f"{h.year:04d}-{h.month:02d}"
-        del_mes = [f for f in facturas if f.periodo == periodo]
-        total_mes = sum((f.monto_vigente(h) for f in del_mes), Decimal(0))
-        mi_parte = sum(
-            (f.monto_vigente(h) * f.cuenta.reparto.porcentaje_de(user.id) / 100 for f in del_mes), Decimal(0)
-        )
-        pendiente_mes = sum((f.monto_vigente(h) - f.pagado for f in del_mes if not f.pagada), Decimal(0))
+        e = estado_mes(facturas, user.id, h)
+        # Alertas: facturas que no llegaron y subas fuera de lo normal (solo de cuentas que ve el usuario)
+        historia = [f for f in facturas_para_alertas(db, h) if f.cuenta.reparto.incluye(user.id)]
+        ipc = cargar_serie(db, "IPC")
+        por_cuenta: dict[int, list[Factura]] = {}
+        for f in historia:
+            por_cuenta.setdefault(f.cuenta_id, []).append(f)
+        hace_un_mes = datetime.combine(sumar_meses(h, -1), datetime.min.time())
+        recientes = [f for f in historia if not f.pagada or f.vencimiento >= sumar_meses(h, -1)
+                     or (f.creada and f.creada >= hace_un_mes)]
+        aumentos = [a for f in recientes
+                    if (a := aumento(f, por_cuenta[f.cuenta_id], ipc, Decimal(settings.umbral_aumento)))]
+        venc = list(db.scalars(select(Vencimiento).where(
+            Vencimiento.usuario_id == user.id, Vencimiento.activo.is_(True),
+            Vencimiento.fecha <= h + timedelta(days=45)).order_by(Vencimiento.fecha)))
         return render(
             request, "inicio.html", user,
-            vencidas=vencidas, proximas=proximas[:15], total_mes=total_mes,
-            mi_parte=mi_parte, pendiente_mes=pendiente_mes, periodo=periodo,
+            vencidas=e.vencidas, proximas=e.proximas[:15], total_mes=e.total_mes,
+            mi_parte=e.mi_parte, pendiente_mes=e.pendiente_mes, periodo=e.periodo,
+            faltantes=faltantes(historia, h), aumentos=aumentos, vencimientos=venc,
         )
 
     # ---------- facturas ----------
@@ -259,7 +276,9 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     def factura_ver(request: Request, fid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
         f = factura_o_404(db, user, fid)
         cuentas = list(db.scalars(cuentas_visibles(user.id).order_by(Cuenta.proveedor)))
-        return render(request, "factura.html", user, factura=f, cuentas=cuentas)
+        anteriores = list(db.scalars(select(Factura).where(Factura.cuenta_id == f.cuenta_id)))
+        suba = aumento(f, anteriores, cargar_serie(db, "IPC"), Decimal(settings.umbral_aumento))
+        return render(request, "factura.html", user, factura=f, cuentas=cuentas, suba=suba)
 
     @app.post("/facturas/{fid}/pagar")
     def factura_pagar(
@@ -279,6 +298,11 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     def factura_borrar(request: Request, fid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
         f = factura_o_404(db, user, fid)
         mes = f.periodo
+        # Lo que apunta a la factura: avisos ya mandados y mails leídos (quedan, sin la factura)
+        for a in db.scalars(select(AvisoEnviado).where(AvisoEnviado.factura_id == f.id)):
+            db.delete(a)
+        for m in db.scalars(select(MailLeido).where(MailLeido.factura_id == f.id)):
+            m.factura_id = None
         db.delete(f)
         db.commit()
         return redirigir(request, f"/facturas?mes={mes}")
@@ -593,9 +617,29 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
 
     # ---------- perfil y tareas ----------
 
+    def perfil_ctx(db: Session, user: Usuario) -> dict:
+        fila = db.get(CalendarioToken, user.id)
+        return dict(notify_defecto=settings.notify_service,
+                    calendario=url_calendario(fila.token) if fila else None,
+                    sensores=list(sensores(user, estado_mes([], user.id, hoy()), hoy())))
+
     @app.get("/perfil", response_class=HTMLResponse)
-    def perfil(request: Request, user: Usuario = Depends(get_user)):
-        return render(request, "perfil.html", user, notify_defecto=settings.notify_service, resultado=None)
+    def perfil(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        return render(request, "perfil.html", user, resultado=None, **perfil_ctx(db, user))
+
+    @app.post("/perfil/calendario")
+    def perfil_calendario(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        token_de(db, user.id, nuevo=True)
+        return redirigir(request, "/perfil#calendario")
+
+    @app.get("/calendario/{token}.ics")
+    def calendario(token: str, db: Session = Depends(get_db)):
+        # Sin ingress: lo pide HA desde la red interna. La clave larga reemplaza al usuario.
+        fila = db.scalar(select(CalendarioToken).where(CalendarioToken.token == token)) if len(token) >= 32 else None
+        if fila is None:
+            raise HTTPException(404)
+        facturas, vs = datos_calendario(db, fila.usuario_id, hoy())
+        return Response(armar_ics(facturas, vs, hoy(), datetime.now(UTC)), media_type="text/calendar; charset=utf-8")
 
     @app.post("/perfil")
     def perfil_guardar(request: Request, notify_service: str = Form(""), user: Usuario = Depends(get_user),
@@ -609,15 +653,26 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         return redirigir(request, "/perfil")
 
     @app.post("/tareas", response_class=HTMLResponse)
-    def tareas_ahora(request: Request, user: Usuario = Depends(get_user)):
+    def tareas_ahora(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
         res = correr_tareas(SessionLocal, settings)
-        return render(request, "perfil.html", user, notify_defecto=settings.notify_service, resultado=res)
+        return render(request, "perfil.html", user, resultado=res, **perfil_ctx(db, user))
 
     app.include_router(crear_router_correo(
         settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
     ))
     app.include_router(crear_router_personal(
         settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
+    ))
+    app.include_router(crear_router_mes(
+        settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
+        a_decimal=a_decimal,
+    ))
+    app.include_router(crear_router_exportar(
+        settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
+    ))
+    app.include_router(crear_router_vencimientos(
+        settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,
+        guardar_archivo=guardar_archivo,
     ))
     app.include_router(crear_router_inversiones(
         settings=settings, get_user=get_user, get_db=get_db, render=render, redirigir=redirigir, hoy=hoy,

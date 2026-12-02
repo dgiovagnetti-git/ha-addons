@@ -142,6 +142,8 @@ class Posicion:
     precio_fecha: datetime | None = None
     precio_fuente: str = ""
     mep: Decimal | None = None  # MEP actual, para pasar el valor a la otra moneda
+    # Costo en pesos de hoy (cada compra llevada por IPC hasta hoy). None si falta el IPC o el MEP de alguna.
+    costo_real: Decimal | None = CERO
 
     def ppp(self, moneda: str) -> Decimal | None:
         c = self.costo.en(moneda)
@@ -170,6 +172,13 @@ class Posicion:
     def no_realizado(self) -> Montos | None:
         v = self.valor
         return None if v is None else v - self.costo
+
+    def rendimiento_real(self) -> Decimal | None:
+        """% contra la inflación: valor de hoy en pesos contra lo invertido llevado a pesos de hoy por IPC."""
+        v = self.valor
+        if v is None or v.ars is None or not self.costo_real:
+            return None
+        return (v.ars / self.costo_real - 1) * 100
 
     def rendimiento(self, moneda: str) -> Decimal | None:
         nr, c = self.no_realizado, self.costo.en(moneda)
@@ -201,9 +210,28 @@ def tipo_cambio(o: OperacionInversion, mep: Serie | None) -> Decimal | None:
     return mep.exacto_o_anterior(o.fecha, TOLERANCIA_MEP) if mep and mep.valores else None
 
 
-def calcular(ops: list[OperacionInversion], mep: Serie | None = None) -> dict[str, Posicion]:
+def ajuste_ipc(ipc: Serie | None, hoy: date | None):
+    """Función fecha → factor para llevar pesos de esa fecha a pesos de hoy (None si no hay IPC)."""
+    if not ipc or not ipc.valores:
+        return lambda _f: None
+    ref, _ = ipc.valor(hoy or date.today())
+
+    def k(f: date) -> Decimal | None:
+        base, _ = ipc.valor(f)
+        return ref / base if ref and base else None
+
+    return k
+
+
+def calcular(ops: list[OperacionInversion], mep: Serie | None = None, ipc: Serie | None = None,
+             hoy: date | None = None) -> dict[str, Posicion]:
     """Recorre las operaciones en orden y arma la posición de cada ticker."""
     pos: dict[str, Posicion] = {}
+    k_ipc = ajuste_ipc(ipc, hoy)
+
+    def real(m: Montos, f: date) -> Decimal | None:
+        k = k_ipc(f)
+        return None if k is None or m.ars is None else m.ars * k
     for o in sorted(ops, key=orden):
         p = pos.setdefault(o.ticker, Posicion(o.ticker, o.clase))
         p.clase = o.clase
@@ -213,9 +241,12 @@ def calcular(ops: list[OperacionInversion], mep: Serie | None = None) -> dict[st
                 raise OperacionInvalida(f"El ajuste de {o.ticker} del {o.fecha:%d/%m/%Y} deja la tenencia negativa.")
             if cant < 0:
                 p.costo = p.costo * ((p.cantidad + cant) / p.cantidad)
+                if p.costo_real is not None:
+                    p.costo_real = p.costo_real * ((p.cantidad + cant) / p.cantidad)
             p.cantidad += cant
             if not p.cantidad:
                 p.costo = Montos()
+                p.costo_real = CERO
             continue
         tc = tipo_cambio(o, mep)
         if tc is None:
@@ -225,6 +256,8 @@ def calcular(ops: list[OperacionInversion], mep: Serie | None = None) -> dict[st
             if o.tipo == "amortizacion" and p.cantidad:
                 p.costo = p.costo - m
                 p.amortizado = p.amortizado + m
+                r = real(m, o.fecha)
+                p.costo_real = None if r is None or p.costo_real is None else p.costo_real - r
             else:
                 p.cobrado = p.cobrado + m
             continue
@@ -233,17 +266,23 @@ def calcular(ops: list[OperacionInversion], mep: Serie | None = None) -> dict[st
         com = Decimal(o.comision or 0)
         if o.tipo == "compra":
             p.cantidad += cant
-            p.costo = p.costo + convertir(bruto + com, o.moneda, tc)
+            m = convertir(bruto + com, o.moneda, tc)
+            p.costo = p.costo + m
+            r = real(m, o.fecha)
+            p.costo_real = None if r is None or p.costo_real is None else p.costo_real + r
         else:
             if cant > p.cantidad:
                 raise OperacionInvalida(
                     f"La venta de {o.ticker} del {o.fecha:%d/%m/%Y} supera la tenencia ({p.cantidad.normalize()}).")
             costo = p.costo * (cant / p.cantidad)
+            if p.costo_real is not None:
+                p.costo_real = p.costo_real * (1 - cant / p.cantidad)
             p.ventas.append(Venta(o.fecha, cant, o.moneda, convertir(bruto - com, o.moneda, tc), costo))
             p.cantidad -= cant
             p.costo = p.costo - costo
             if not p.cantidad:
                 p.costo = Montos()
+                p.costo_real = CERO
     return pos
 
 
@@ -394,7 +433,7 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
 
     def posiciones(db: Session, ops: list[OperacionInversion], mep: Serie) -> list[Posicion]:
         actual = mep.valores[-1] if mep.valores else None
-        pos = list(calcular(ops, mep).values())
+        pos = list(calcular(ops, mep, cargar_serie(db, "IPC"), hoy()).values())
         for p in pos:
             p.mep = actual
             pr = db.get(PrecioActivo, (p.ticker, "ARS")) or db.get(PrecioActivo, (p.ticker, "USD"))
@@ -417,16 +456,28 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
                "cobrado": Montos()}
         for p in abiertas:
             tot["costo"] = tot["costo"] + p.costo
+        valor_real = costo_real = CERO
         for p in con_valor:
             tot["valor"] = tot["valor"] + p.valor
             tot["no_realizado"] = tot["no_realizado"] + p.no_realizado
+            if p.costo_real and p.valor.ars is not None:
+                valor_real += p.valor.ars
+                costo_real += p.costo_real
+        rend = {"real": (valor_real / costo_real - 1) * 100 if costo_real else None,
+                "usd": None, "ars": None}
+        if tot["costo"].usd and tot["no_realizado"].usd is not None and con_valor:
+            costo_usd = sum((p.costo.usd for p in con_valor if p.costo.usd is not None), CERO)
+            rend["usd"] = tot["no_realizado"].usd / costo_usd * 100 if costo_usd else None
+        if con_valor and tot["no_realizado"].ars is not None:
+            costo_ars = sum((p.costo.ars for p in con_valor if p.costo.ars is not None), CERO)
+            rend["ars"] = tot["no_realizado"].ars / costo_ars * 100 if costo_ars else None
         for p in pos:
             tot["realizado"] = tot["realizado"] + p.realizado
             tot["cobrado"] = tot["cobrado"] + p.cobrado
         tot["total"] = tot["no_realizado"] + tot["realizado"] + tot["cobrado"]
         ventas = sorted(((p, v) for p in pos for v in p.ventas), key=lambda x: x[1].fecha, reverse=True)
         cerradas = [p for p in pos if not p.cantidad and p.ventas]
-        return render(request, "personal_inversiones.html", user, ops=ops, abiertas=abiertas, tot=tot,
+        return render(request, "personal_inversiones.html", user, ops=ops, abiertas=abiertas, tot=tot, rend=rend,
                       sin_precio=len(abiertas) - len(con_valor), sin_tc=any(p.sin_tc for p in pos),
                       ventas=ventas, cerradas=cerradas, cobros=cobros_por_anio(ops, mep), clases=CLASES, tipos=TIPOS, monedas=MONEDAS,
                       error=error, mensaje=mensaje, csv_texto=csv_texto,

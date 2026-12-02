@@ -23,15 +23,21 @@
     <div class="num">{{ signo(tot.cobrado, 'USD') }}</div><div>{{ signo(tot.cobrado, 'ARS') }}</div></div>
   <div class="tarjeta"><div class="lbl">Resultado total</div>
     <div class="num">{{ signo(tot.total, 'USD') }}</div><div>{{ signo(tot.total, 'ARS') }}</div></div>
+  {% if rend.real is not none or rend.usd is not none %}
+  <div class="tarjeta"><div class="lbl">Rendimiento de la tenencia</div>
+    <div class="num">{{ pct(rend.real) if rend.real is not none else '—' }}</div><div class="lbl">contra la inflación</div>
+    <div>{{ pct(rend.usd) }} <span class="muted">en dólares MEP</span></div>
+    <div>{{ pct(rend.ars) }} <span class="muted">en pesos</span></div></div>
+  {% endif %}
 </div>
-<p class="muted">En dólares MEP: cada operación se convierte con el MEP de su día{% if mep %} y el valor actual con el de hoy ({{ mep|monto }}{% if mep_fecha %}, {{ mep_fecha|fecha }}{% endif %}){% endif %}. En pesos el resultado incluye la devaluación.</p>
+<p class="muted">En dólares MEP: cada operación se convierte con el MEP de su día{% if mep %} y el valor actual con el de hoy ({{ mep|monto }}{% if mep_fecha %}, {{ mep_fecha|fecha }}{% endif %}){% endif %}. En pesos el resultado incluye la devaluación. "Contra la inflación" compara el valor de hoy con lo invertido llevado a pesos de hoy por IPC (si el IPC del mes no salió, se estima con la tendencia): positivo = le ganaste a la inflación.</p>
 {% endif %}
 
 <h2>Tenencia</h2>
 {% if abiertas %}
 <div class="tabla"><table>
   <tr><th>Activo</th><th class="num">Cantidad</th><th class="num ocultar-movil">Precio promedio</th><th class="num">Precio actual</th>
-    <th class="num">Valor</th><th class="num">Resultado US$</th><th class="num ocultar-movil">Resultado $</th><th class="num ocultar-movil">Cobrado US$</th></tr>
+    <th class="num">Valor</th><th class="num">Resultado US$</th><th class="num ocultar-movil">Resultado $</th><th class="num ocultar-movil">Contra inflación</th><th class="num ocultar-movil">Cobrado US$</th></tr>
   {% for p in abiertas %}
   <tr><td><strong>{{ p.ticker }}</strong> <span class="muted">{{ clases[p.clase] }}</span></td>
     <td class="num">{{ cant(p.cantidad) }}</td>
@@ -40,6 +46,7 @@
     <td class="num">{% if p.valor %}{{ dinero(p.valor.usd, 'USD') }}<br><span class="muted">{{ dinero(p.valor.ars, 'ARS') }}</span>{% else %}—{% endif %}</td>
     <td class="num">{{ signo(p.no_realizado, 'USD') }}<br>{{ pct(p.rendimiento('USD')) }}</td>
     <td class="num ocultar-movil">{{ signo(p.no_realizado, 'ARS') }}<br>{{ pct(p.rendimiento('ARS')) }}</td>
+    <td class="num ocultar-movil">{{ pct(p.rendimiento_real()) if p.rendimiento_real() is not none else '—' }}</td>
     <td class="num ocultar-movil">{{ dinero(p.cobrado.usd, 'USD') if p.cobrado.usd else '' }}{% if p.amortizado.usd %}<br><span class="muted" title="Capital devuelto: ya está descontado del costo">amort. {{ dinero(p.amortizado.usd, 'USD') }}</span>{% endif %}</td></tr>
   {% endfor %}
 </table></div>

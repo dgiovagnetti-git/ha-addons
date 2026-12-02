@@ -1,5 +1,28 @@
 # Cambios
 
+## 0.10.0 — 2026-12-02
+- **Factura que no llegó:** si una cuenta que llega todos los meses (o cada dos, o una vez por año) no trae su
+  factura cerca de la fecha en que suele vencer, avisa al celular y lo muestra en Inicio, en "Para revisar".
+- **Suba fuera de lo normal:** si una factura supera en más del 30 % (opción `umbral_aumento`) al promedio de las
+  tres anteriores de la cuenta, ajustadas por inflación, avisa y lo marca en Inicio y en la factura. No aplica a
+  tarjetas, alquileres ni gastos fijos.
+- **Aviso de vencida:** además de los días antes y el día del vencimiento, avisa al día siguiente si quedó sin pagar.
+- **Cierre de mes** (Más → Cierre de mes): tu parte del mes por propiedad, contra el mismo mes del año anterior
+  (también en pesos de hoy, por IPC), contra un presupuesto mensual por propiedad y lo que falta pagar; los
+  últimos 12 meses. Del 1 al 3 de cada mes llega un aviso con el cierre del mes anterior.
+- **Descargas** (Más → Descargas, o "Comprobantes" en Propiedades): ZIP con los comprobantes de pago de una
+  propiedad en un mes (por período de la factura o por fecha de pago, con o sin las facturas), para rendir a la
+  inmobiliaria, y ZIP del año completo en carpetas por propiedad y cuenta. Los dos incluyen resumen.csv.
+- **Vencimientos** que no son facturas (VTV, seguro, licencia, garantía, matafuego): fecha, cada cuánto se
+  repite, aviso unos días antes, adjunto, botón "Renovado" que pasa al próximo ciclo. Aparecen en Inicio.
+- **Home Assistant:** sensores `sensor.hogar_<usuario>_a_pagar_mes`, `_vencidas` y `_proximo_vencimiento`
+  (cada hora), y calendario de vencimientos para la integración "Calendario remoto" (Mi perfil).
+- **Inversiones:** rendimiento de la tenencia contra la inflación (lo invertido llevado a pesos de hoy por IPC),
+  además de en dólares MEP y en pesos, en total y por activo.
+- Borrar una factura que ya tenía avisos mandados ya no falla.
+- Agrega cuatro tablas (`aviso_usuario`, `vencimiento`, `presupuesto`, `calendario_token`): los datos cargados no
+  cambian.
+
 ## 0.9.1 — 2026-12-01
 - Botón "Volver" en las páginas de detalle: una cuenta, una factura, un recibo, un contrato de alquiler y los
   formularios de cuenta y factura. Si llegaste desde otra pantalla de la app, vuelve a esa misma (con sus filtros);

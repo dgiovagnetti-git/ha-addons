@@ -376,6 +376,62 @@ class PrecioActivo(Base):
     fuente: Mapped[str] = mapped_column(String(20), default="manual")  # manual | data912
 
 
+# ---------- 0.10.0: avisos, vencimientos que no son plata, presupuesto, calendario ----------
+
+CATEGORIAS_VENCIMIENTO = {
+    "vtv": "VTV",
+    "seguro": "Seguro",
+    "licencia": "Licencia o documento",
+    "garantia": "Garantía",
+    "matafuego": "Matafuego",
+    "otro": "Otro",
+}
+
+
+class AvisoUsuario(Base):
+    """Aviso ya mandado a un usuario que no depende de una factura (resumen del mes, vencimientos…)."""
+
+    __tablename__ = "aviso_usuario"
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    clave: Mapped[str] = mapped_column(String(80), primary_key=True)
+    enviado: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None))
+
+
+class Vencimiento(Base):
+    """Algo que vence y no es una factura: VTV, seguro, licencia, garantía, matafuego."""
+
+    __tablename__ = "vencimiento"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), index=True)
+    titulo: Mapped[str] = mapped_column(String(160))
+    categoria: Mapped[str] = mapped_column(String(20), default="otro")
+    propiedad_id: Mapped[int | None] = mapped_column(ForeignKey("propiedad.id"), nullable=True)
+    fecha: Mapped[date] = mapped_column(Date)
+    repetir_meses: Mapped[int] = mapped_column(default=0)  # 0 = no se repite
+    dias_aviso: Mapped[int] = mapped_column(default=15)
+    archivo: Mapped[str] = mapped_column(String(255), default="")
+    notas: Mapped[str] = mapped_column(Text, default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    propiedad: Mapped[Propiedad | None] = relationship(lazy="selectin")
+
+
+class Presupuesto(Base):
+    """Cuánto piensa gastar un usuario por mes (su parte) en una propiedad. propiedad_id 0 = sin propiedad."""
+
+    __tablename__ = "presupuesto"
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    propiedad_id: Mapped[int] = mapped_column(primary_key=True)
+    monto: Mapped[Decimal] = mapped_column(Monto)
+
+
+class CalendarioToken(Base):
+    """Clave secreta del calendario de vencimientos (ICS) de un usuario."""
+
+    __tablename__ = "calendario_token"
+    usuario_id: Mapped[str] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), unique=True)
+
+
 def make_session_factory(db_url: str) -> sessionmaker[Session]:
     engine = create_engine(db_url, connect_args={"check_same_thread": False})
 
