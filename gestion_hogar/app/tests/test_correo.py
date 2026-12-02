@@ -96,6 +96,29 @@ def test_consorcio_cruza_de_anio():
     assert lec.identificadores == ["M1 L2", "LOS ALAMOS"] and "000123" in lec.notas
 
 
+CONSORCIO_HTML = """<td>Hola Juan</td><td>La administración X informa que están disponibles las expensas del consorcio
+<b>LOS ALAMOS</b> y ya
+      podés acceder al cupón de pago de tu unidad <b>M1 L2</b>, correspondiente a <b>Diciembre 2026</b>.
+  <br/><br/>
+  <b><a href="https://app.consorcioabierto.com/pagos/cupon-expensa/abc/pdf">
+      Cupón de pago N° 123
+    </a></b><br/>
+      1º vencimiento (<b>16/12</b>):
+    <b>$100.000,00</b><br/>
+      2º vencimiento (<b>05/01</b>):
+    <b>$104.000,00</b><br/></td>"""
+
+
+def test_consorcio_desde_html():
+    # Así llega de verdad: con versión HTML, que es la que se lee, y fecha y monto en negrita
+    mail = correo.extraer(mensaje("ConsorcioAbierto <noreply@consorcioabierto.com>",
+                                  "Expensas Diciembre - LOS ALAMOS", CONSORCIO_HTML))
+    prov, [lec] = lm.leer(mail.remitente, mail.asunto, mail.texto)
+    assert prov == "consorcioabierto"
+    assert (lec.monto, lec.vencimiento, lec.monto_2) == (Decimal("100000.00"), date(2026, 12, 16), Decimal("104000.00"))
+    assert lec.identificadores == ["M1 L2", "LOS ALAMOS"] and lec.notas == "Cupón N° 123"
+
+
 def test_cedulon_pdf():
     [lec] = lm.leer_cedulon("Expensas Edificio PRUEBA - Período Diciembre 2026", "Se adjunta", CEDULON)
     assert lec.periodo == "2026-12" and lec.vencimiento == date(2027, 1, 10)
@@ -392,3 +415,15 @@ def test_ocr_real():
     img.save(buf, "PNG")
     texto = cp.ocr(buf.getvalue(), ".png")
     assert Decimal("12345.67") in cp.leer_texto(texto).montos
+
+
+def test_relee_mail_descartado_antes_del_arreglo(entorno):
+    s, client, db, cfg = entorno
+    m = correo.extraer(mensaje("noreply@consorcioabierto.com", "Expensas Diciembre - LOS ALAMOS", CONSORCIO_HTML,
+                               mid="<consorcio-html@example.com>"))
+    db.add(MailLeido(usuario_id="u-ana", message_id=m.message_id, resultado="ignorado", detalle=correo.SIN_DATOS,
+                     leido=datetime(2026, 12, 2, 20, 30)))
+    db.commit()
+    res = correo.leer_casilla(db, s, cfg, date(2026, 12, 2), buscar=lambda _c, _d, ya: iter([m] if m.message_id not in ya else []))
+    assert res["facturas"] == 1
+    assert db.query(MailLeido).filter_by(message_id=m.message_id).one().resultado == "factura"

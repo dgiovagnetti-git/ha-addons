@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.10.1 — 2026-12-02
+- **Expensas de ConsorcioAbierto:** el mail se descartaba como "no trae monto ni vencimiento". La app lee la
+  versión HTML del mail, donde la fecha y el monto de cada vencimiento van en negrita, y al pasarla a texto
+  quedaban con espacios ("1º vencimiento ( 14/12 ):") que el lector no esperaba. Ahora los acepta.
+- Los mails que habían quedado descartados por falta de datos antes de esta versión se vuelven a leer solos en
+  la próxima lectura del correo.
+
 ## 0.10.0 — 2026-12-02
 - **Factura que no llegó:** si una cuenta que llega todos los meses (o cada dos, o una vez por año) no trae su
   factura cerca de la fecha en que suele vencer, avisa al celular y lo muestra en Inicio, en "Para revisar".

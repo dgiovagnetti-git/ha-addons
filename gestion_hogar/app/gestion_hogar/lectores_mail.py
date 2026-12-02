@@ -99,20 +99,26 @@ def _venc_sin_anio(dia: int, mes: int, periodo: tuple[int, int]) -> date:
     return date(y + (1 if mes < pm else 0), mes, dia)
 
 
+# "1º vencimiento (14/12): $1.234,00". En la versión HTML del mail la fecha y el monto van en <b>, y al pasarla a
+# texto quedan espacios y saltos de línea: "1º vencimiento ( 14/12 ):\n $1.234,00".
+def _vto(n: int) -> str:
+    return rf"{n}\s*[º°o]?\s*vencimiento\s*\(\s*(\d{{1,2}})\s*/\s*(\d{{1,2}})\s*\)\s*:?\s*\$?\s*({NUM})"
+
+
 def leer_consorcioabierto(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
     per = re.search(r"correspondiente a\s+([A-Za-zé]+)\s+(\d{4})", texto, re.I)
-    v1 = re.search(rf"1\s*[º°o]?\s*vencimiento\s*\((\d{{1,2}})/(\d{{1,2}})\):?\s*\$?\s*({NUM})", texto, re.I)
+    v1 = re.search(_vto(1), texto, re.I)
     if not per or not v1 or per.group(1).lower() not in MESES:
         return []
     periodo = (int(per.group(2)), MESES[per.group(1).lower()])
-    v2 = re.search(rf"2\s*[º°o]?\s*vencimiento\s*\((\d{{1,2}})/(\d{{1,2}})\):?\s*\$?\s*({NUM})", texto, re.I)
+    v2 = re.search(_vto(2), texto, re.I)
     ids = []
     unidad = re.search(r"tu unidad\s+(.+?),\s*correspondiente", texto, re.I | re.S)
     if unidad:
         ids.append(" ".join(unidad.group(1).split()))
     if " - " in asunto:
         ids.append(asunto.rsplit(" - ", 1)[1].strip())
-    cupon = re.search(r"Cup[oó]n de pago N[°º]?\s*(\d+)\s*-\s*(https?://\S+)", texto, re.I)
+    cupon = re.search(r"Cup[oó]n de pago N[°º]?\s*(\d+)(?:\s*-\s*(https?://\S+))?", texto, re.I)
     return [Lectura(
         "consorcioabierto", "factura", dec(v1.group(3)),
         _venc_sin_anio(int(v1.group(1)), int(v1.group(2)), periodo),
@@ -120,7 +126,7 @@ def leer_consorcioabierto(asunto: str, texto: str, pdf: str | None = None) -> li
         vencimiento_2=_venc_sin_anio(int(v2.group(1)), int(v2.group(2)), periodo) if v2 else None,
         monto_2=dec(v2.group(3)) if v2 else None,
         identificadores=ids,
-        notas=f"Cupón N° {cupon.group(1)}: {cupon.group(2)}" if cupon else "",
+        notas=(f"Cupón N° {cupon.group(1)}" + (f": {cupon.group(2)}" if cupon.group(2) else "")) if cupon else "",
     )]
 
 

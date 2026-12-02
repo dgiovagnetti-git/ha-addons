@@ -50,6 +50,10 @@ MESES_IMAP = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 # Resultados que no se vuelven a intentar. Los demás (sin_cuenta, error) se reintentan en cada lectura,
 # así una cuenta cargada después recibe las facturas que ya habían llegado.
 FINALES = {"factura", "pago", "repetido", "sin_factura", "ignorado", "comprobante"}
+SIN_DATOS = "El mail no trae monto ni vencimiento."
+# Los mails que quedaron "sin datos" antes de esta fecha se vuelven a leer: un lector corregido después
+# (0.10.1: expensas de ConsorcioAbierto en HTML) tiene que poder cargar lo que antes descartó.
+RELEER_SIN_DATOS_ANTES = datetime(2026, 12, 3)
 
 
 # ---------- mensaje → texto ----------
@@ -185,7 +189,7 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
             return [MailLeido(**base, resultado="ignorado",
                               detalle="Resumen de Naranja X para otra dirección (ver destinatario de Naranja).")]
     if not lecturas:
-        return [MailLeido(**base, resultado="ignorado", detalle="El mail no trae monto ni vencimiento.")]
+        return [MailLeido(**base, resultado="ignorado", detalle=SIN_DATOS)]
 
     cuentas = list(db.scalars(cuentas_visibles(cfg.usuario_id)))
     registros = []
@@ -335,7 +339,9 @@ def buscar_mails(cfg: CorreoConfig, desde: date, ya_leidos: set[str]) -> Iterato
 
 def leer_casilla(db: Session, settings: Settings, cfg: CorreoConfig, hoy: date, buscar=buscar_mails) -> dict:
     ya = set(db.scalars(select(MailLeido.message_id).where(
-        MailLeido.usuario_id == cfg.usuario_id, MailLeido.resultado.in_(FINALES))))
+        MailLeido.usuario_id == cfg.usuario_id, MailLeido.resultado.in_(FINALES),
+        ~((MailLeido.resultado == "ignorado") & (MailLeido.detalle == SIN_DATOS)
+          & (MailLeido.leido < RELEER_SIN_DATOS_ANTES)))))
     res = {"leidos": 0, "facturas": 0, "pagos": 0, "comprobantes": 0, "sin_cuenta": 0}
     nuevas: list[str] = []
     try:
