@@ -145,7 +145,9 @@ def _digitos(s: str) -> str:
 def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura) -> tuple[Cuenta | None, str]:
     """La cuenta de la lectura entre las del usuario, o None con el motivo."""
     claves = lm.CLAVES_CUENTA[lectura.proveedor]
-    candidatas = [c for c in cuentas if c.activa and any(k in _norm(f"{c.proveedor} {c.alias}") for k in claves)]
+    tipos = lm.TIPOS_CUENTA.get(lectura.proveedor, set())
+    candidatas = [c for c in cuentas if c.activa and (c.tipo in tipos
+                  or any(k in _norm(f"{c.proveedor} {c.alias}") for k in claves))]
     ids = {_norm(i) for i in lectura.identificadores if _norm(i)}
     nums = {_digitos(i) for i in lectura.identificadores if _digitos(i)}
 
@@ -154,6 +156,10 @@ def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura) -> tuple[Cuenta | 
                     or (c.alias and _norm(c.alias) in ids))
 
     exactas = [c for c in candidatas if coincide(c)]
+    if not exactas and tipos:
+        # Una cuenta con el número o alias exacto que trae el mail (texto, no solo dígitos), aunque se llame distinto
+        exactas = [c for c in cuentas if c.activa and c not in candidatas
+                   and ((c.numero and _norm(c.numero) in ids) or (c.alias and _norm(c.alias) in ids))]
     if len(exactas) == 1:
         return exactas[0], ""
     if len(exactas) > 1:

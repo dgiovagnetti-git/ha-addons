@@ -98,7 +98,7 @@ de EPEC. Los mails que no encuentran cuenta aparecen abajo como "sin cuenta" y s
 <h2>Últimos mails leídos</h2>
 <div class="tabla">
 <table>
-  <thead><tr><th>Fecha</th><th>Asunto</th><th>Resultado</th><th class="ocultar-movil">Detalle</th></tr></thead>
+  <thead><tr><th>Fecha</th><th>Asunto</th><th>Resultado</th><th>Detalle</th></tr></thead>
   <tbody>
   {% for m in mails %}
     <tr>
@@ -106,7 +106,7 @@ de EPEC. Los mails que no encuentran cuenta aparecen abajo como "sin cuenta" y s
       <td>{% if m.factura_id %}<a href="{{ base }}/facturas/{{ m.factura_id }}">{{ m.asunto }}</a>{% else %}{{ m.asunto }}{% endif %}
         <div class="muted">{{ m.remitente }}</div></td>
       <td><span class="estado {{ {'factura': 'pagada', 'pago': 'pagada', 'comprobante': 'pendiente', 'repetido': 'pendiente', 'sin_cuenta': 'vencida', 'error': 'vencida'}.get(m.resultado, '') }}">{{ m.resultado|replace('_', ' ') }}</span></td>
-      <td class="ocultar-movil">{{ m.detalle }}</td>
+      <td>{{ m.detalle }}</td>
     </tr>
   {% else %}
     <tr><td colspan="4" class="muted">Todavía no se leyó ningún mail.</td></tr>
