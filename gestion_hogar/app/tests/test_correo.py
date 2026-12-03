@@ -442,3 +442,15 @@ def test_expensas_por_unidad_aunque_la_cuenta_no_sea_de_expensas():
     lote = Cuenta(id=1, proveedor="Exp Lote", tipo="otro", numero="M1 L2", reparto_id=1, activa=True)
     [lec] = lm.leer_consorcioabierto("Expensas Diciembre - LOS ALAMOS", CONSORCIO)
     assert correo.elegir_cuenta([lote], lec) == (lote, "")
+
+
+def test_volver_a_leer_un_mail_ajeno_da_404(entorno):
+    s, client, db, cfg = entorno
+    from gestion_hogar.models import Usuario
+    db.add(Usuario(id="u-otro", nombre="Otro"))
+    db.flush()
+    otro = MailLeido(usuario_id="u-otro", message_id="<x@y>", resultado="ignorado", detalle=correo.SIN_DATOS)
+    db.add(otro)
+    db.commit()
+    assert client.post(f"/correo/releer/{otro.id}", headers=ANA).status_code == 404
+    assert client.post("/correo/releer/99999", headers=ANA).status_code == 404

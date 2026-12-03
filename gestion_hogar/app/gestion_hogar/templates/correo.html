@@ -106,7 +106,10 @@ de EPEC. Los mails que no encuentran cuenta aparecen abajo como "sin cuenta" y s
       <td>{% if m.factura_id %}<a href="{{ base }}/facturas/{{ m.factura_id }}">{{ m.asunto }}</a>{% else %}{{ m.asunto }}{% endif %}
         <div class="muted">{{ m.remitente }}</div></td>
       <td><span class="estado {{ {'factura': 'pagada', 'pago': 'pagada', 'comprobante': 'pendiente', 'repetido': 'pendiente', 'sin_cuenta': 'vencida', 'error': 'vencida'}.get(m.resultado, '') }}">{{ m.resultado|replace('_', ' ') }}</span></td>
-      <td>{{ m.detalle }}</td>
+      <td>{{ m.detalle }}
+        {% if m.resultado in ('ignorado', 'sin_cuenta', 'error') %}
+        <form method="post" action="{{ base }}/correo/releer/{{ m.id }}" class="inline"><button class="secundario">Volver a leer</button></form>
+        {% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="4" class="muted">Todavía no se leyó ningún mail.</td></tr>
