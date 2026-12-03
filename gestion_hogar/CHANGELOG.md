@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.10.3 — 2026-12-03
+- **Volver a leer:** en Correo, los mails que quedaron "ignorado", "sin cuenta" o con error tienen un botón para
+  olvidarlos y leerlos de nuevo (por ejemplo, después de corregir una cuenta o de actualizar la app).
+- Cuando un mail de un remitente conocido queda sin datos, el log del add-on muestra el texto que recibió el lector,
+  para poder ver por qué.
+
 ## 0.10.2 — 2026-12-02
 - **Expensas a la cuenta correcta:** las expensas de ConsorcioAbierto y los cedulones van también a cuentas de
   tipo "expensas" aunque su nombre no diga "expensas" ni "consorcio" (por ejemplo "Lote Río Ceballos" o

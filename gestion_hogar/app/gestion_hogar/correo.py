@@ -195,6 +195,10 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
             return [MailLeido(**base, resultado="ignorado",
                               detalle="Resumen de Naranja X para otra dirección (ver destinatario de Naranja).")]
     if not lecturas:
+        # Para poder ver en el log del add-on qué texto recibió el lector cuando no encontró nada
+        i = mail.texto.lower().find("vencimiento")
+        muestra = " ".join(mail.texto[max(0, i - 200):i + 200].split()) if i >= 0 else " ".join(mail.texto[:300].split())
+        log.warning("Mail sin datos: remitente=%s lector=%s asunto=%r texto=%r", mail.remitente, prov, mail.asunto, muestra)
         return [MailLeido(**base, resultado="ignorado", detalle=SIN_DATOS)]
 
     cuentas = list(db.scalars(cuentas_visibles(cfg.usuario_id)))
@@ -465,6 +469,16 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             db.delete(cfg)
             db.commit()
         return redirigir(request, "/correo")
+
+    @router.post("/releer/{mid}", response_class=HTMLResponse)
+    def correo_releer(request: Request, mid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        """Olvida que un mail ya se leyó y lee la casilla: sirve después de corregir una cuenta o un lector."""
+        m = db.get(MailLeido, mid)
+        if not m or m.usuario_id != user.id:
+            raise HTTPException(404)
+        db.delete(m)
+        db.commit()
+        return correo_leer(request, user, db)
 
     @router.post("/leer", response_class=HTMLResponse)
     def correo_leer(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
