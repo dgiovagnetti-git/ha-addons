@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.10.4 — 2026-12-03
+- **Expensas de ConsorcioAbierto:** si el remitente de ConsorcioAbierto también está en "Remitentes de cedulones",
+  el mail se mandaba al lector de cedulones en PDF y, como no trae PDF, quedaba "sin datos". Ahora, si no hay
+  cedulón, se lee con el lector de ConsorcioAbierto.
+- **Resumen de Visa Galicia:** lee el formato nuevo del mail ("Vencimiento: 04/12/2026", "Total en pesos").
+- "Volver a leer" ya no da "Not Found" si la página quedó vieja: lee la casilla igual.
+- Los mails que quedaron sin datos se vuelven a leer solos una vez más en la próxima lectura.
+
 ## 0.10.3 — 2026-12-03
 - **Volver a leer:** en Correo, los mails que quedaron "ignorado", "sin cuenta" o con error tienen un botón para
   olvidarlos y leerlos de nuevo (por ejemplo, después de corregir una cuenta o de actualizar la app).
