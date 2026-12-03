@@ -6,7 +6,8 @@ la lectura de mail por IMAP.
 
 Formatos vistos (2026-11):
 - Galicia Visa: "Vencimiento: 04 Dic 26", "Saldo en pesos: 1.234,56", "Saldo en dólares: 12,34",
-  "Pago mínimo en pesos: 123,00".
+  "Pago mínimo en pesos: 123,00". Desde 2026-12: "Vencimiento: 04/12/2026", "Total en pesos: 1.234,56",
+  "Total en dólares: 12,34", "Pago mínimo: 123,00".
 - BBVA Visa: tabla "Fecha de vencimiento | 11-11-2026", "Saldo en pesos | ...", "Saldo en dólares | ...",
   "Pago mínimo | ...".
 - Naranja X: "Tu total a pagar es de: $ 1.234,56", "Tu resumen vence el 10/DIC/2026" (también en el asunto).
@@ -54,12 +55,14 @@ def _fecha_texto(d: str, mes: str, y: str) -> date:
 
 def leer_galicia(texto: str) -> ResumenTarjeta | None:
     m = re.search(r"Vencimiento:\s*(\d{1,2})\s+([A-Za-z]{3})\w*\s+(\d{2,4})", texto)
-    total = _buscar(rf"Saldo en pesos:\s*\$?\s*({_NUM})", texto)
-    if not m or total is None:
+    num = re.search(r"Vencimiento:\s*(\d{1,2})/(\d{1,2})/(\d{2,4})", texto)  # formato de 2026-12
+    total = _buscar(rf"(?:Saldo|Total) en pesos:\s*\$?\s*({_NUM})", texto)
+    if not (m or num) or total is None:
         return None
+    venc = _fecha_texto(*m.groups()) if m else date(_anio(num.group(3)), int(num.group(2)), int(num.group(1)))
     return ResumenTarjeta(
-        "galicia", _fecha_texto(*m.groups()), total,
-        _buscar(rf"Saldo en d[oó]lares:\s*(?:U\$S|US\$)?\s*({_NUM})", texto) or Decimal(0),
+        "galicia", venc, total,
+        _buscar(rf"(?:Saldo|Total) en d[oó]lares:\s*(?:U\$S|US\$)?\s*({_NUM})", texto) or Decimal(0),
         _buscar(rf"Pago m[ií]nimo(?: en pesos)?:\s*\$?\s*({_NUM})", texto),
     )
 

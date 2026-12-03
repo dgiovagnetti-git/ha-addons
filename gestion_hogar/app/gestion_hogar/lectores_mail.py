@@ -221,4 +221,11 @@ def leer(remitente: str, asunto: str, texto: str, pdf: str | None = None,
     prov = proveedor_de(remitente, cedulones)
     if prov is None:
         return None, []
-    return prov, LECTORES[prov](asunto, texto, pdf)
+    lecturas = LECTORES[prov](asunto, texto, pdf)
+    if not lecturas and prov == "cedulon":
+        # Un remitente conocido (ConsorcioAbierto, por ejemplo) cargado también como remitente de cedulones:
+        # si no trae cedulón en PDF, se lee con su lector propio.
+        propio = proveedor_de(remitente)
+        if propio:
+            return propio, LECTORES[propio](asunto, texto, pdf)
+    return prov, lecturas

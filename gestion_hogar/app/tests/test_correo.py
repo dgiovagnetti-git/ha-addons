@@ -444,13 +444,16 @@ def test_expensas_por_unidad_aunque_la_cuenta_no_sea_de_expensas():
     assert correo.elegir_cuenta([lote], lec) == (lote, "")
 
 
-def test_volver_a_leer_un_mail_ajeno_da_404(entorno):
-    s, client, db, cfg = entorno
-    from gestion_hogar.models import Usuario
-    db.add(Usuario(id="u-otro", nombre="Otro"))
-    db.flush()
-    otro = MailLeido(usuario_id="u-otro", message_id="<x@y>", resultado="ignorado", detalle=correo.SIN_DATOS)
-    db.add(otro)
-    db.commit()
-    assert client.post(f"/correo/releer/{otro.id}", headers=ANA).status_code == 404
-    assert client.post("/correo/releer/99999", headers=ANA).status_code == 404
+def test_consorcio_cargado_tambien_como_remitente_de_cedulon():
+    # El usuario agregó ConsorcioAbierto en "remitentes de cedulones": sin PDF, se lee igual con su lector
+    prov, [lec] = lm.leer("noreply@consorcioabierto.com", "Expensas Diciembre - LOS ALAMOS", CONSORCIO,
+                          cedulones=["noreply@consorcioabierto.com"])
+    assert prov == "consorcioabierto" and lec.monto == Decimal("100000.00")
+
+
+def test_galicia_formato_nuevo():
+    texto = ("Ya está listo el resumen de tu Tarjeta de Crédito Visa | | • Vencimiento: 04/12/2026 | | "
+             "• Total en pesos: 941.700,66 | | • Total en dólares: 43,28 | | • Pago mínimo: 226.270,00 |")
+    prov, [lec] = lm.leer("e-resumen@bancogalicia.com.ar", "Resumen de Tarjeta Visa", texto)
+    assert (prov, lec.monto, lec.vencimiento) == ("galicia", Decimal("941700.66"), date(2026, 12, 4))
+    assert "43,28" in lec.notas or "43.28" in lec.notas

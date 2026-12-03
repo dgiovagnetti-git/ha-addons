@@ -52,8 +52,8 @@ MESES_IMAP = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 FINALES = {"factura", "pago", "repetido", "sin_factura", "ignorado", "comprobante"}
 SIN_DATOS = "El mail no trae monto ni vencimiento."
 # Los mails que quedaron "sin datos" antes de esta fecha se vuelven a leer: un lector corregido después
-# (0.10.1: expensas de ConsorcioAbierto en HTML) tiene que poder cargar lo que antes descartó.
-RELEER_SIN_DATOS_ANTES = datetime(2026, 12, 3)
+# (0.10.1: expensas de ConsorcioAbierto en HTML; 0.10.4: remitente cargado también como cedulón, Galicia nuevo) tiene que poder cargar lo que antes descartó.
+RELEER_SIN_DATOS_ANTES = datetime(2026, 12, 4)
 
 
 # ---------- mensaje → texto ----------
@@ -474,10 +474,10 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
     def correo_releer(request: Request, mid: int, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
         """Olvida que un mail ya se leyó y lee la casilla: sirve después de corregir una cuenta o un lector."""
         m = db.get(MailLeido, mid)
-        if not m or m.usuario_id != user.id:
-            raise HTTPException(404)
-        db.delete(m)
-        db.commit()
+        if m and m.usuario_id == user.id:
+            db.delete(m)
+            db.commit()
+        # Si no está (la página era vieja y una lectura ya lo reemplazó), igual se lee la casilla
         return correo_leer(request, user, db)
 
     @router.post("/leer", response_class=HTMLResponse)
