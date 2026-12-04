@@ -1,5 +1,21 @@
 # Cambios
 
+## 0.11.0 — 2026-12-04
+- **Comprobantes de Mercado Pago / Mercado Libre reconocidos solos.** Antes ninguno se asignaba:
+  - El monto no se leía: el PDF trae los centavos pegados ("$ 10.16000" = $ 10.160,00), la imagen lo muestra sin
+    centavos ("$ 19.220") y el ticket de Rapipago en formato inglés ("$19,220.00"). Ahora se leen los tres.
+  - Solo se buscaba una factura pendiente con el mismo monto. Ahora primero se reconoce la **cuenta**: por el número
+    (n.º de cuenta, designación catastral, n.º de cliente), por el beneficiario ("AGUAS CORDOBESAS S A") y, si hay
+    varias cuentas de ese proveedor, por el alias o la propiedad escritos en el asunto del mail ("Agua 9 de Julio")
+    o porque una sola de ellas ya tuvo una factura de ese mismo monto (cuotas de Rentas).
+  - Si la factura de esa cuenta no estaba cargada, **se crea con los datos del comprobante** (monto, vencimiento,
+    período) y queda pagada. Si ya estaba marcada pagada a mano, se le adjunta el comprobante.
+  - El mismo comprobante mandado dos veces no se carga dos veces (n.º de operación de Mercado Pago).
+- Lee también la fecha larga ("Viernes, 4 de diciembre de 2026"), el vencimiento y el "Periodo a Pagar".
+- **Para asignar:** se reintentan solos en cada lectura de la casilla (y con el botón "Volver a intentar"), así que
+  los que ya estaban ahí se asignan al actualizar. A mano se puede elegir una cuenta (crea la factura) además de una
+  factura pendiente, y corregir el monto.
+
 ## 0.10.4 — 2026-12-03
 - **Expensas de ConsorcioAbierto:** si el remitente de ConsorcioAbierto también está en "Remitentes de cedulones",
   el mail se mandaba al lector de cedulones en PDF y, como no trae PDF, quedaba "sin datos". Ahora, si no hay

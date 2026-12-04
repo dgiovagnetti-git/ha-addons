@@ -1,7 +1,7 @@
 """Lectura de facturas por mail. Todos los datos son inventados."""
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
+from datetime import date, datetime, timedelta, UTC
 from decimal import Decimal
 from email.message import EmailMessage
 
@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from gestion_hogar import correo, lectores_mail as lm
 from gestion_hogar.config import Settings
 from gestion_hogar.main import crear_app
-from gestion_hogar.models import CorreoConfig, Cuenta, Factura, MailLeido, Reparto, make_session_factory
+from gestion_hogar.models import (ComprobantePendiente, CorreoConfig, Cuenta, Factura, MailLeido, Pago, Reparto,
+                                  make_session_factory)
 
 ANA = {"X-Remote-User-Id": "u-ana", "X-Remote-User-Display-Name": "Ana", "X-Ingress-Path": "/api/hassio_ingress/abc"}
 
@@ -363,7 +364,7 @@ def test_comprobante_por_mail_con_imagen(entorno, monkeypatch):
     assert res["pagos"] == 1
     db.refresh(f1)
     pago = f1.pagos[0]
-    assert f1.pagada and pago.medio == "Mercado Pago" and pago.fecha == date(2026, 11, 28)
+    assert f1.pagada and pago.medio.startswith("Mercado Pago") and pago.fecha == date(2026, 11, 28)
     assert (s.archivos_dir / pago.comprobante).read_bytes() == b"\x89PNG falso"
 
 
@@ -393,6 +394,147 @@ def test_comprobante_subido_se_asigna_solo(entorno, monkeypatch):
     assert "asignado a Ecogas" in r.text
     db.expire_all()
     assert db.get(Factura, f.id).pagada
+
+
+# Formatos vistos en 2026-12 al compartir desde Mercado Pago / Mercado Libre (datos inventados)
+COMPROBANTE_PDF_MP = """Comprobante de pago
+Viernes, 4 de diciembre de 2026, 13:45 hs.
+$ 10.16000
+Origen y destino
+juan perez
+CUIT: 20111111112
+Mercado Pago
+RENTAS CORDOBA
+CUIT: 30999999990
+N.° de operación de Mercado Pago
+555000111222
+"""
+
+COMPROBANTE_MUNI_OCR = """mercado
+pago
+Comprobante de pago
+4/diciembre/2026 a las 14:01.
+$ 19.220
+Municipalidad de Córdoba
+N.? de operación de Mercado Pago
+555000333444
+Número de transacción
+149400000000001
+Designacion catastral municipal
+011122233300004
+Vencimiento
+10/dic/2026
+Persona que pagó
+Juan Perez
+RAPIPAGO
+Fecha: 04/12/2026 Hora: 14:01:07
+Empresa: 461 MUNICIPALIDAD DE CORDOBA
+Designación catastral: 011122233300004
+Periodo a Pagar: 2026/11
+PESOS $19,220.00
+** TOTAL ** $19,220.00
+"""
+
+
+def test_leer_comprobantes_mercado_pago_nuevos():
+    from gestion_hogar import comprobantes as cp
+    d = cp.leer_texto(COMPROBANTE_PDF_MP)
+    assert d.monto == Decimal("10160.00") and d.montos == {Decimal("10160.00")}  # centavos en superíndice
+    assert d.fechas == [date(2026, 12, 4)] and d.operacion == "555000111222" and d.mercado_pago
+    d = cp.leer_texto(COMPROBANTE_MUNI_OCR)
+    assert d.monto == Decimal("19220") and Decimal("19220") in d.montos and Decimal("192.20") not in d.montos
+    assert d.vencimiento == date(2026, 12, 10) and d.periodo == "2026-11" and d.fechas[0] == date(2026, 12, 4)
+    assert "11122233300004" in d.numeros
+    assert cp.leer_texto("$ 85050").monto == Decimal("850.50")
+    assert cp.leer_texto(COMPROBANTE_OCR).monto == Decimal("12345.67")  # "$ 12.345**" + ticket con centavos
+
+
+def _subir(client, texto, monkeypatch, nombre="c.png"):
+    from gestion_hogar import comprobantes as cp
+    monkeypatch.setattr(cp, "ocr", lambda datos, ext=".png": texto)
+    return client.post("/correo/comprobante", files={"archivo": (nombre, b"png", "image/png")}, headers=ANA)
+
+
+def test_comprobante_por_numero_de_cuenta_sin_factura_la_crea(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    db.add(Cuenta(proveedor="Muni Córdoba", numero="01-11-222-333-00004", alias="casa", reparto_id=rep))
+    db.commit()
+    r = _subir(client, COMPROBANTE_MUNI_OCR, monkeypatch)
+    assert "factura creada con el comprobante" in r.text
+    db.expire_all()
+    f = db.query(Factura).one()
+    assert f.cuenta.proveedor == "Muni Córdoba" and f.periodo == "2026-11" and f.vencimiento == date(2026, 12, 10)
+    assert f.monto == Decimal("19220") and f.pagada and f.pagos[0].fecha == date(2026, 12, 4)
+    assert f.pagos[0].medio == "Mercado Pago · op. 555000333444"
+    r = _subir(client, COMPROBANTE_MUNI_OCR, monkeypatch)  # el mismo comprobante otra vez
+    assert "ya estaba cargado" in r.text
+    db.expire_all()
+    assert db.query(Factura).count() == 1
+
+
+def test_comprobante_por_beneficiario_y_asunto(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    db.add_all([Cuenta(proveedor="Aguas Cordobesas", alias="Barros Pasos", reparto_id=rep),
+                Cuenta(proveedor="Aguas Cordobesas", alias="9 de Julio", reparto_id=rep)])
+    db.commit()
+    texto = COMPROBANTE_PDF_MP.replace("RENTAS CORDOBA", "AGUAS CORDOBESAS S A")
+    hoy = date.today()
+    otra = Factura(cuenta_id=db.query(Cuenta).filter_by(alias="Barros Pasos").one().id, periodo=f"{hoy:%Y-%m}",
+                   vencimiento=hoy, monto=Decimal("10160.00"))
+    db.add(otra)
+    db.commit()
+    # Sin decir cuál, va a la única factura pendiente con ese monto
+    m = mensaje("ana@example.com", "comprobante.pdf", texto, html=False, para="ana+hogar@example.com")
+    res = correo.leer_casilla(db, s, cfg, hoy, buscar=lambda *a: iter([correo.extraer(m)]))
+    assert res["pagos"] == 1
+    db.refresh(otra)
+    assert otra.pagada
+    # Con el asunto "Agua 9 de Julio" va a esa cuenta, aunque no tenga la factura cargada
+    m = mensaje("ana@example.com", "Agua 9 de Julio", texto.replace("555000111222", "555000111999"), html=False,
+                para="ana+hogar@example.com")
+    res = correo.leer_casilla(db, s, cfg, hoy, buscar=lambda *a: iter([correo.extraer(m)]))
+    assert res["pagos"] == 1
+    nueva = db.query(Factura).filter(Factura.id != otra.id).one()
+    assert nueva.cuenta.alias == "9 de Julio" and nueva.pagada and nueva.monto == Decimal("10160.00")
+
+
+def test_comprobante_rentas_por_monto_de_cuotas_anteriores(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    a = Cuenta(proveedor="Rentas Córdoba", alias="casa", reparto_id=rep)
+    b = Cuenta(proveedor="Rentas Córdoba", alias="depto", reparto_id=rep)
+    db.add_all([a, b])
+    db.commit()
+    hoy = date.today()
+    r = _subir(client, COMPROBANTE_PDF_MP, monkeypatch)
+    assert "Para asignar" in r.text  # dos cuentas de Rentas y ningún dato para elegir
+    # La cuota del mes anterior de "depto" fue del mismo monto: el reintento la reconoce
+    previa = Factura(cuenta_id=b.id, periodo="2026-10", vencimiento=hoy - timedelta(days=60),
+                     monto=Decimal("10160.00"))
+    previa.pagos.append(Pago(fecha=hoy - timedelta(days=60), monto=Decimal("10160.00")))
+    db.add(previa)
+    db.commit()
+    r = client.post("/correo/comprobantes/reintentar", headers=ANA)
+    assert "Comprobantes asignados: 1" in r.text
+    db.expire_all()
+    nueva = db.query(Factura).filter(Factura.id != previa.id).one()
+    assert nueva.cuenta_id == b.id and nueva.pagada and nueva.periodo == "2026-12"
+    assert db.query(ComprobantePendiente).count() == 0
+
+
+def test_asignar_comprobante_a_una_cuenta(entorno, monkeypatch):
+    s, client, db, cfg = entorno
+    r = _subir(client, "Comprobante de pago\n$ 4.50000", monkeypatch)
+    assert "Para asignar" in r.text and "Cuenta (crea la factura)" in r.text
+    c = db.query(ComprobantePendiente).one()
+    epec = db.query(Cuenta).filter_by(proveedor="EPEC").one()
+    r = client.post(f"/correo/comprobante/{c.id}/asignar", data={"destino": f"c:{epec.id}"}, headers=ANA)
+    assert r.status_code == 303
+    db.expire_all()
+    f = db.query(Factura).one()
+    assert f.cuenta_id == epec.id and f.monto == Decimal("4500.00") and f.pagada
 
 
 def test_direccion_comprobantes():
