@@ -270,6 +270,64 @@ def _guardar(settings: Settings, ext: str, datos: bytes) -> str:
     return nombre
 
 
+def _medio(datos_cp: cp.DatosComprobante) -> str:
+    medio = "Mercado Pago" if datos_cp.mercado_pago else "Comprobante"
+    return f"{medio} · op. {datos_cp.operacion}" if datos_cp.operacion else medio
+
+
+def _factura_desde_comprobante(db: Session, cuenta: Cuenta, datos_cp: cp.DatosComprobante, monto: Decimal,
+                               fecha_pago: date) -> Factura:
+    """La factura no estaba cargada: se crea con los datos del comprobante (queda pagada con él)."""
+    venc = datos_cp.vencimiento or fecha_pago
+    f = Factura(cuenta_id=cuenta.id, periodo=datos_cp.periodo or f"{venc.year:04d}-{venc.month:02d}",
+                vencimiento=venc, monto=monto, origen="comprobante",
+                id_origen=f"comprobante:{datos_cp.operacion}" if datos_cp.operacion else None,
+                notas="Cargada desde el comprobante de pago.")
+    db.add(f)
+    db.flush()
+    return f
+
+
+def asignar_comprobante(db: Session, usuario_id: str, datos_cp: cp.DatosComprobante, nombre: str,
+                        fecha_pago: date, hoy: date) -> tuple[Factura | None, str]:
+    """Busca la factura (o la cuenta) del comprobante y anota el pago. (factura, detalle) o (None, motivo)."""
+    if datos_cp.operacion:  # el mismo comprobante mandado dos veces
+        pago = db.scalar(select(Pago).join(Factura).where(Pago.medio.endswith(f"op. {datos_cp.operacion}")))
+        repetida = pago.factura if pago else db.scalar(
+            select(Factura).where(Factura.id_origen == f"comprobante:{datos_cp.operacion}"))
+        if repetida is not None:
+            return repetida, f"Ese comprobante ya estaba cargado en {repetida.cuenta.nombre} ({repetida.periodo})."
+    cuentas = [c for c in db.scalars(cuentas_visibles(usuario_id)) if c.activa]
+    historial: dict[int, set[Decimal]] = {}
+    for f in db.scalars(facturas_visibles(usuario_id).where(Factura.vencimiento >= hoy - timedelta(days=400))):
+        historial.setdefault(f.cuenta_id, set()).update(
+            Decimal(m) for m in (f.monto, f.monto_2) if m is not None)
+    el = cp.elegir(facturas_pendientes(db, usuario_id, hoy), cuentas, datos_cp, hoy, historial)
+    if el.factura is None and el.cuenta is None:
+        return None, el.motivo
+    if el.factura is not None:
+        factura, nueva = el.factura, False
+    else:
+        # ¿Ya la había marcado pagada a mano? Se le adjunta el comprobante en vez de crear otra factura
+        pagadas = [f for f in db.scalars(select(Factura).where(Factura.cuenta_id == el.cuenta.id))
+                   if f.pagada and cp.del_periodo_de(f, datos_cp, fecha_pago)
+                   and (datos_cp.vencimiento or datos_cp.periodo or Decimal(f.monto) in datos_cp.montos)]
+        if len(pagadas) == 1:
+            f = pagadas[0]
+            sin_comprobante = next((p for p in f.pagos if not p.comprobante), None)
+            if sin_comprobante is not None and nombre:
+                sin_comprobante.comprobante = nombre
+                db.flush()
+                return f, f"{f.cuenta.nombre} ({f.periodo}) ya estaba pagada; quedó adjunto el comprobante."
+            return f, f"{f.cuenta.nombre} ({f.periodo}) ya estaba pagada."
+        factura, nueva = _factura_desde_comprobante(db, el.cuenta, datos_cp, el.monto, fecha_pago), True
+    factura.pagos.append(Pago(fecha=fecha_pago, monto=el.monto, comprobante=nombre, usuario_id=usuario_id,
+                              medio=_medio(datos_cp)))
+    db.flush()
+    detalle = f"Comprobante de {fmt_monto(el.monto)} asignado a {factura.cuenta.nombre} ({factura.periodo})"
+    return factura, detalle + (", factura creada con el comprobante." if nueva else ".")
+
+
 def registrar_comprobante(db: Session, settings: Settings, usuario_id: str, archivo: tuple[str, bytes] | None,
                           texto_extra: str, asunto: str, fecha: date | None, hoy: date) -> tuple[str, str, int | None]:
     """Lee el comprobante y lo asigna a la factura que coincide, o lo deja pendiente.
@@ -282,22 +340,51 @@ def registrar_comprobante(db: Session, settings: Settings, usuario_id: str, arch
         textos.append((texto_pdf(datos) if ext == ".pdf" else cp.ocr(datos, ext)) or "")
     datos_cp = cp.leer_texto("\n".join(t for t in textos if t))
     fecha_pago = fecha or (datos_cp.fechas[0] if datos_cp.fechas else hoy)
-    nombre = _guardar(settings, archivo[0], archivo[1]) if archivo else ""
-    factura, monto = cp.elegir_factura(facturas_pendientes(db, usuario_id, hoy), datos_cp)
-    if factura is not None:
-        factura.pagos.append(Pago(fecha=fecha_pago, monto=monto, comprobante=nombre, usuario_id=usuario_id,
-                                  medio="Mercado Pago" if datos_cp.mercado_pago else "Comprobante"))
-        db.flush()
-        return "pago", f"Comprobante de {fmt_monto(monto)} asignado a {factura.cuenta.nombre} ({factura.periodo}).", factura.id
     if not archivo and not datos_cp.montos:
         return "ignorado", "El mail no trae comprobante (ni adjunto ni monto).", None
-    motivo = monto if isinstance(monto, str) else ""
+    nombre = _guardar(settings, archivo[0], archivo[1]) if archivo else ""
+    factura, detalle = asignar_comprobante(db, usuario_id, datos_cp, nombre, fecha_pago, hoy)
+    if factura is not None:
+        return "pago", detalle, factura.id
+    motivo = detalle
     if archivo and not hay_texto(datos_cp) and not cp.hay_ocr():
         motivo = "No se pudo leer la imagen (falta el OCR)."
     db.add(ComprobantePendiente(usuario_id=usuario_id, archivo=nombre, asunto=asunto[:300], fecha=fecha_pago,
                                 texto=datos_cp.texto[:5000], motivo=motivo))
     db.flush()
     return "comprobante", f"Comprobante para asignar a mano: {motivo}", None
+
+
+def reintentar_comprobantes(db: Session, usuario_id: str, hoy: date) -> int:
+    """Vuelve a intentar asignar los comprobantes que quedaron para asignar (por ejemplo, después de cargar la factura
+    o la cuenta, o de una versión que lee mejor). Devuelve cuántos se asignaron."""
+    asignados = 0
+    for c in list(db.scalars(select(ComprobantePendiente).where(ComprobantePendiente.usuario_id == usuario_id))):
+        datos_cp = cp.leer_texto(c.texto)
+        factura, motivo = asignar_comprobante(db, usuario_id, datos_cp, c.archivo, c.fecha or hoy, hoy)
+        if factura is None:
+            c.motivo = motivo
+            continue
+        db.delete(c)
+        asignados += 1
+    db.flush()
+    return asignados
+
+
+def _monto_form(texto: str) -> Decimal | None:
+    """Monto escrito a mano: "12.345,67", "12345.67" o "12345"."""
+    t = (texto or "").strip().replace("$", "").replace(" ", "")
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif t.count(".") > 1 or re.fullmatch(r"\d{1,3}(\.\d{3})+", t):
+        t = t.replace(".", "")
+    try:
+        m = Decimal(t)
+    except ArithmeticError:
+        return None
+    return m if m > 0 else None
 
 
 def hay_texto(d: cp.DatosComprobante) -> bool:
@@ -354,6 +441,12 @@ def leer_casilla(db: Session, settings: Settings, cfg: CorreoConfig, hoy: date, 
           & (MailLeido.leido < RELEER_SIN_DATOS_ANTES)))))
     res = {"leidos": 0, "facturas": 0, "pagos": 0, "comprobantes": 0, "sin_cuenta": 0}
     nuevas: list[str] = []
+    try:  # los que quedaron para asignar: quizás ahora está la factura o la cuenta
+        res["pagos"] += reintentar_comprobantes(db, cfg.usuario_id, hoy)
+        db.commit()
+    except Exception:
+        log.exception("Error reintentando los comprobantes para asignar")
+        db.rollback()
     try:
         for mail in buscar(cfg, hoy - timedelta(days=cfg.dias), ya):
             if mail.message_id in ya:
@@ -436,6 +529,8 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
         return render(request, "correo.html", user, cfg=cfg, mails=mails, resultado=resultado, error=error,
                       remitentes=sorted(lm.REMITENTES), comprobantes=pendientes,
                       facturas_pend=facturas_pendientes(db, user.id, hoy()) if pendientes else [],
+                      cuentas=sorted((c for c in db.scalars(cuentas_visibles(user.id)) if c.activa),
+                                     key=lambda c: c.nombre.lower()) if pendientes else [],
                       hay_ocr=cp.hay_ocr(), aviso=aviso)
 
     @router.get("", response_class=HTMLResponse)
@@ -517,19 +612,40 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
         return FileResponse(settings.archivos_dir / c.archivo, filename=f"comprobante{Path(c.archivo).suffix}")
 
     @router.post("/comprobante/{cid}/asignar")
-    def comprobante_asignar(request: Request, cid: int, factura_id: int = Form(...), user: Usuario = Depends(get_user),
-                            db: Session = Depends(get_db)):
+    def comprobante_asignar(request: Request, cid: int, destino: str = Form(""), factura_id: int | None = Form(None),
+                            monto: str = Form(""), user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        """destino "f:<id>" = factura pendiente; "c:<id>" = cuenta (se crea la factura con el comprobante)."""
         c = comprobante_o_404(db, user, cid)
-        f = db.scalar(facturas_visibles(user.id).where(Factura.id == factura_id))
-        if f is None:
-            raise HTTPException(404, "No existe esa factura o no la podés ver.")
         h = hoy()
         datos = cp.leer_texto(c.texto)
-        f.pagos.append(Pago(fecha=c.fecha or h, monto=f.monto_vigente(c.fecha or h), comprobante=c.archivo,
-                            usuario_id=user.id, medio="Mercado Pago" if datos.mercado_pago else "Comprobante"))
+        tipo, _, ident = (destino or (f"f:{factura_id}" if factura_id else "")).partition(":")
+        if not ident.isdigit():
+            raise HTTPException(400, "Elegí una factura o una cuenta.")
+        if tipo == "c":
+            cuenta = db.scalar(cuentas_visibles(user.id).where(Cuenta.id == int(ident)))
+            if cuenta is None:
+                raise HTTPException(404, "No existe esa cuenta o no la podés ver.")
+            importe = _monto_form(monto) or datos.monto
+            if importe is None:
+                return pagina(request, db, user, error="No pude leer el monto del comprobante: escribilo.")
+            f = _factura_desde_comprobante(db, cuenta, datos, importe, c.fecha or h)
+        else:
+            f = db.scalar(facturas_visibles(user.id).where(Factura.id == int(ident)))
+            if f is None:
+                raise HTTPException(404, "No existe esa factura o no la podés ver.")
+            importe = _monto_form(monto) or f.monto_vigente(c.fecha or h)
+        f.pagos.append(Pago(fecha=c.fecha or h, monto=importe, comprobante=c.archivo, usuario_id=user.id,
+                            medio=_medio(datos)))
         db.delete(c)
         db.commit()
         return redirigir(request, "/correo")
+
+    @router.post("/comprobantes/reintentar", response_class=HTMLResponse)
+    def comprobantes_reintentar(request: Request, user: Usuario = Depends(get_user), db: Session = Depends(get_db)):
+        n = reintentar_comprobantes(db, user.id, hoy())
+        db.commit()
+        return pagina(request, db, user, aviso=f"Comprobantes asignados: {n}." if n else
+                      "No pude asignar ninguno: mirá el motivo de cada uno.")
 
     @router.post("/comprobante/{cid}/borrar")
     def comprobante_borrar(request: Request, cid: int, user: Usuario = Depends(get_user),

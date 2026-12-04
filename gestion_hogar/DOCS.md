@@ -66,19 +66,25 @@ solo esos. Vacío = no lee Naranja.
 La app solo lee: no marca mails como leídos, no los mueve ni los borra. La contraseña de aplicación queda en la base
 del add-on (en `/data`, que entra en los backups de Home Assistant) y no se muestra nunca en la página.
 
-## Comprobantes de pago (versión 0.4)
+## Comprobantes de pago
 
 Después de pagar con Mercado Pago (o el homebanking), tocá **Compartir → Gmail** en el comprobante y mandalo a tu
 dirección con **+hogar** antes de la arroba (si tu casilla es `nombre@gmail.com`, a `nombre+hogar@gmail.com`). Gmail lo
 entrega en tu casilla de siempre. En la próxima lectura, la app:
 
 1. Lee el comprobante: el texto del mail, el PDF o, si es una imagen, con OCR.
-2. Busca entre las facturas pendientes que ves una con el mismo monto (o el del 2.º vencimiento). Si hay varias, decide
-   por el número de cuenta, el nombre del proveedor o el vencimiento que figuran en el comprobante.
-3. Anota el pago con la fecha del comprobante y lo adjunta. La factura queda pagada.
+2. Reconoce la cuenta (desde la 0.11): por el número que figura (n.º de cuenta, designación catastral, n.º de cliente),
+   por el beneficiario ("AGUAS CORDOBESAS S A") y, si tenés varias cuentas del mismo proveedor, por el alias o la
+   propiedad escritos en el **asunto** del mail o porque una sola de ellas ya tuvo una factura de ese mismo monto.
+   Tip: el PDF de Mercado Pago no trae el número de cuenta, así que para Rentas o Aguas con varias propiedades
+   escribí la propiedad en el asunto al compartir (por ejemplo "Rentas Barros Pasos").
+3. Si esa cuenta tiene la factura pendiente, le anota el pago. Si no la tiene cargada, crea la factura con el monto,
+   el vencimiento y el período del comprobante. Queda pagada, con el comprobante adjunto.
+4. Si no reconoce la cuenta, busca una factura pendiente con el mismo monto (o el del 2.º vencimiento).
 
-Si no encuentra una sola factura, el comprobante queda en "Correo → Para asignar", donde elegís la factura. También
-podés subir ahí un comprobante a mano, o seguir usando "Pagar" en cada factura.
+Si no puede decidir, el comprobante queda en "Correo → Para asignar", con el motivo. Ahí elegís la factura o la cuenta
+(y, si hace falta, corregís el monto). Los que quedan ahí se reintentan solos en cada lectura de la casilla. También
+podés subir un comprobante a mano, o seguir usando "Pagar" en cada factura.
 
 ## Inversiones (versión 0.8)
 

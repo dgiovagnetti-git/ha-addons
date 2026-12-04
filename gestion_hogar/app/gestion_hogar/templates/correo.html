@@ -25,8 +25,9 @@ cada factura en tu cuenta que corresponde. Solo lee: no marca nada como leído n
 <p class="muted">Desde Mercado Pago (o el homebanking) tocá <strong>Compartir → Gmail</strong> y mandá el comprobante a
 {% if cfg and cfg.direccion_comprobantes %}<strong>{{ cfg.direccion_comprobantes }}</strong>{% else %}tu dirección con
 <strong>+hogar</strong> antes de la arroba (cargá primero tu casilla abajo){% endif %}. Gmail lo deja en tu casilla de
-siempre; la app lee el monto y lo asigna a la factura pendiente que coincide, que queda pagada con el comprobante
-adjunto. También lo podés subir acá:</p>
+siempre; la app reconoce la cuenta (por el número de cuenta, el beneficiario o lo que escribas en el asunto, por
+ejemplo «Agua 9 de Julio») y el monto, y lo asigna a la factura pendiente; si la factura no estaba cargada, la crea
+con los datos del comprobante. Queda pagada con el comprobante adjunto. También lo podés subir acá:</p>
 <form method="post" action="{{ base }}/correo/comprobante" enctype="multipart/form-data" class="acciones">
   <input type="file" name="archivo" accept="image/*,application/pdf" required>
   <button>Subir comprobante</button>
@@ -35,6 +36,10 @@ adjunto. También lo podés subir acá:</p>
 
 {% if comprobantes %}
 <h3>Para asignar</h3>
+<form method="post" action="{{ base }}/correo/comprobantes/reintentar" class="acciones">
+  <button class="secundario">Volver a intentar</button>
+  <span class="muted">Se reintenta solo cada vez que se lee la casilla.</span>
+</form>
 <div class="tabla">
 <table>
   <thead><tr><th>Fecha</th><th>Comprobante</th><th>Factura</th><th></th></tr></thead>
@@ -46,9 +51,15 @@ adjunto. También lo podés subir acá:</p>
         <div class="muted">{{ c.motivo }}</div></td>
       <td>
         <form method="post" action="{{ base }}/correo/comprobante/{{ c.id }}/asignar" class="acciones">
-          <select name="factura_id" required>
-            {% for f in facturas_pend %}<option value="{{ f.id }}">{{ f.vencimiento.strftime('%d/%m') }} · {{ f.cuenta.nombre }} · {{ f.monto_vigente(hoy)|monto }}</option>{% endfor %}
+          <select name="destino" required>
+            {% if facturas_pend %}<optgroup label="Factura pendiente">
+            {% for f in facturas_pend %}<option value="f:{{ f.id }}">{{ f.vencimiento.strftime('%d/%m') }} · {{ f.cuenta.nombre }} · {{ f.monto_vigente(hoy)|monto }}</option>{% endfor %}
+            </optgroup>{% endif %}
+            <optgroup label="Cuenta (crea la factura)">
+            {% for cu in cuentas %}<option value="c:{{ cu.id }}">{{ cu.nombre }}</option>{% endfor %}
+            </optgroup>
           </select>
+          <input name="monto" inputmode="decimal" placeholder="monto (opcional)" size="10">
           <button>Asignar</button>
         </form>
       </td>
