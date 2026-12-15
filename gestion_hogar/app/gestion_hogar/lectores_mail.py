@@ -9,6 +9,11 @@ Formatos vistos (2026-11):
   "Total a pagar: $ 1.234,56", "Vence el DD/MM/AAAA", "N° de cuenta: 12345678". El PDF está detrás de un link.
 - EPEC (avisos@oficinaepec.com.ar): "Contrato: 0123456789 | alias | Vencimiento DD/MM/AAAA | Saldo al Vto. $ 1.234,56"
   y, al pagar, "Contrato: ... | alias | Comprobante F 123 | Importe $ 1.234,56".
+- EPEC "Factura Digital" (asunto "EPEC - Factura Digital", 2026-12): no trae contrato, solo el titular y una tabla
+  "Titular : APELLIDO NOMBRE | Descargar | Documento | Vencimiento | Saldo | 714289880 | 23/12/26 | $ 17663,4"
+  (año en dos dígitos, sin separador de miles y a veces con un solo decimal).
+- Mails reenviados (Outlook, Gmail): el remitente es quien reenvía; el original está en el encabezado citado del cuerpo
+  ("De: EPEC - Factura Digital <avisos@oficinaepec.com.ar>", "From: ...").
 - ConsorcioAbierto (noreply@consorcioabierto.com): asunto "Expensas <Mes> - <CONSORCIO>"; cuerpo "tu unidad <U>,
   correspondiente a <Mes> <AAAA>", "Cupón de pago N° 000123 - <url>", "1º vencimiento (DD/MM): $1.234,00",
   "2º vencimiento (DD/MM): $1.300,00".
@@ -49,12 +54,13 @@ class Lectura:
 
 
 def dec(txt: str) -> Decimal:
+    """'1.234,56' → 1234.56; también '17663,4' y '17663'."""
     return Decimal(txt.replace(".", "").replace(",", "."))
 
 
 def fecha(txt: str) -> date:
     d, m, y = (int(x) for x in re.split(r"[/-]", txt.strip()))
-    return date(y, m, d)
+    return date(y + 2000 if y < 100 else y, m, d)
 
 
 # ---------- por proveedor ----------
@@ -90,6 +96,31 @@ def leer_epec(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
         ids = [m.group(1)] + ([m.group(2).strip()] if m.group(2).strip() else [])
         res.append(Lectura("epec", "pago", dec(m.group(4)), identificadores=ids,
                            notas=f"Comprobante {m.group(3).strip()}"))
+    if not res:
+        res = _leer_epec_factura_digital(texto)
+    return res
+
+
+# Monto de la Factura Digital: "17663,4", "17.663,40", "17663"
+_EPEC_MONTO = r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?"
+
+
+def _leer_epec_factura_digital(texto: str) -> list[Lectura]:
+    cab = re.search(r"Documento\s*\|?\s*Vencimiento\s*\|?\s*Saldo", texto, re.I)
+    if not cab:
+        return []
+    titular = re.search(r"Titular\s*:\s*([^|\n]+?)\s*(?:\||\n|Descargar)", texto[:cab.start()], re.I)
+    ids = [" ".join(titular.group(1).split())] if titular else []
+    fila = re.compile(
+        rf"(\d{{5,}})\s*\|?\s*(\d{{1,2}}/\d{{1,2}}/\d{{2}}(?:\d{{2}})?)\s*\|?\s*\$\s*({_EPEC_MONTO})(?![\d.,])")
+    res = []
+    for m in fila.finditer(texto, cab.end()):
+        try:
+            venc = fecha(m.group(2))
+        except ValueError:
+            continue
+        res.append(Lectura("epec", "factura", dec(m.group(3)), venc, identificadores=list(ids),
+                           notas=f"Documento {m.group(1)}"))
     return res
 
 
@@ -216,11 +247,34 @@ def proveedor_de(remitente: str, cedulones: list[str] | tuple = ()) -> str | Non
     return next((prov for patron, prov in REMITENTES.items() if patron in r), None)
 
 
+# Encabezado del mensaje original dentro de un reenvío: "De: EPEC <avisos@oficinaepec.com.ar>" (Outlook en español),
+# "From: ..." (Outlook en inglés, Gmail "---------- Forwarded message ---------").
+_REENVIO = re.compile(r"^\s*\**\s*(?:De|From)\s*:\**\s*(.*?)$", re.I | re.M)
+_MAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def reenvio(texto: str) -> tuple[str, str] | None:
+    """Si el cuerpo es un reenvío, (remitente original, lo que escribió quien lo reenvió arriba del encabezado)."""
+    for m in _REENVIO.finditer(texto[:5000]):
+        direccion = _MAIL.search(m.group(1))
+        if direccion:
+            nota = texto[:m.start()]
+            nota = re.sub(r"(?i)Obtener\s+Outlook\s+para\s+\w+|Enviado\s+desde\s+mi\s+\w+|-+\s*(Forwarded message|Mensaje "
+                          r"reenviado)\s*-+|<https?://[^>]+>|_{5,}", " ", nota)
+            return direccion.group(0).lower(), " ".join(nota.split())
+    return None
+
+
 def leer(remitente: str, asunto: str, texto: str, pdf: str | None = None,
          cedulones: list[str] | tuple = ()) -> tuple[str | None, list[Lectura]]:
     prov = proveedor_de(remitente, cedulones)
     if prov is None:
-        return None, []
+        # Reenviado a mano (por ejemplo, desde otra casilla): vale el remitente original
+        orig = reenvio(texto)
+        prov = proveedor_de(orig[0], cedulones) if orig else None
+        if prov is None:
+            return None, []
+        remitente = orig[0]
     lecturas = LECTORES[prov](asunto, texto, pdf)
     if not lecturas and prov == "cedulon":
         # Un remitente conocido (ConsorcioAbierto, por ejemplo) cargado también como remitente de cedulones:

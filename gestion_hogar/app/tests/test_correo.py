@@ -599,3 +599,79 @@ def test_galicia_formato_nuevo():
     prov, [lec] = lm.leer("e-resumen@bancogalicia.com.ar", "Resumen de Tarjeta Visa", texto)
     assert (prov, lec.monto, lec.vencimiento) == ("galicia", Decimal("941700.66"), date(2026, 12, 4))
     assert "43,28" in lec.notas or "43.28" in lec.notas
+
+
+# EPEC "Factura Digital" (2026-12) reenviada desde Outlook para Android: sin contrato, solo titular y documento.
+EPEC_FACTURA_DIGITAL_FW = """<div>Obtener <a href="https://aka.ms/x">Outlook para Android</a></div>
+<div id="mail-editor-reference-message-container"><hr>
+<div id="divRplyFwdMsg"><strong>De:</strong> EPEC - Factura Digital &lt;avisos@oficinaepec.com.ar&gt;<br>
+<strong>Enviado:</strong> viernes, diciembre 11, 2026 10:16:33 a.m.<br>
+<strong>Para:</strong> juan@example.com &lt;juan@example.com&gt;<br>
+<strong>Asunto:</strong> EPEC - Factura Digital<br></div>
+<table><tr><td><p><strong>Hola Juan !</strong></p></td></tr>
+<tr><td><p>Te mostramos el detalle de tus facturas:</p></td></tr>
+<tr><td><table><tbody>
+<tr><td colspan="2">
+Titular : <strong>PEREZ JUAN</strong></td><td>
+<a href="https://www.epec.com.ar/api/reportes/x">Descargar</a></td></tr>
+<tr><td>
+Documento</td><td>
+Vencimiento</td><td>
+Saldo</td></tr>
+<tr><td>
+<strong>700000001</strong></td><td>
+<strong>23/12/26</strong></td><td>
+<strong>$ 17663,4</strong></td></tr>
+</tbody></table></td></tr></table></div>"""
+
+
+def test_epec_factura_digital_reenviada():
+    mail = correo.extraer(mensaje("Juan <juan@example.com>", "Fw: EPEC - Factura Digital", EPEC_FACTURA_DIGITAL_FW))
+    prov, [lec] = lm.leer(mail.remitente, mail.asunto, mail.texto)
+    assert prov == "epec" and lec.tipo == "factura"
+    assert (lec.monto, lec.vencimiento) == (Decimal("17663.4"), date(2026, 12, 23))
+    assert lec.identificadores == ["PEREZ JUAN"] and lec.notas == "Documento 700000001"
+    # El mismo mail sin reenviar, y montos con separador de miles
+    _, [lec] = lm.leer("avisos@oficinaepec.com.ar", "EPEC - Factura Digital",
+                       correo.html_a_texto(EPEC_FACTURA_DIGITAL_FW.replace("17663,4", "17.663,40")))
+    assert lec.monto == Decimal("17663.40")
+
+
+def test_reenvio_gmail_y_mail_desconocido():
+    texto = "casa mami\n\n---------- Forwarded message ---------\nFrom: EPEC <avisos@oficinaepec.com.ar>\nDate: x\n"
+    assert lm.reenvio(texto) == ("avisos@oficinaepec.com.ar", "casa mami")
+    assert lm.reenvio("Hola, nos vemos el sábado") is None
+    # Una respuesta que cita a alguien que no es un remitente conocido no se lee
+    assert lm.leer("juan@example.com", "Re: hola", "Gracias\nDe: Pedro <pedro@example.com>\nhola") == (None, [])
+
+
+def test_epec_reenviada_elige_cuenta_por_asunto_o_titular(entorno):
+    s, _, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    db.add(Cuenta(proveedor="EPEC", alias="mami", numero="0267770000", reparto_id=rep))
+    db.commit()
+    m = correo.extraer(mensaje("juan@example.com", "Fw: EPEC - Factura Digital", EPEC_FACTURA_DIGITAL_FW))
+    res = correo.leer_casilla(db, s, cfg, date(2026, 12, 15), buscar=lambda c, d, ya: iter([m] if m.message_id not in ya else []))
+    # Dos cuentas de EPEC y el mail no trae contrato: queda sin cuenta, explicando qué hacer
+    assert res["sin_cuenta"] == 1
+    assert "PEREZ JUAN" in db.query(MailLeido).one().detalle
+    # Reenviado con el alias en el asunto, entra en esa cuenta
+    m2 = correo.extraer(mensaje("juan@example.com", "Fw: EPEC mami", EPEC_FACTURA_DIGITAL_FW, mid="<fw2@x>"))
+    res = correo.leer_casilla(db, s, cfg, date(2026, 12, 15), buscar=lambda c, d, ya: iter([m2]))
+    assert res["facturas"] == 1
+    f = db.query(Factura).one()
+    assert f.cuenta.alias == "mami" and f.monto == Decimal("17663.40") and f.vencimiento == date(2026, 12, 23)
+    # Con el titular cargado como n.º de la otra cuenta, el primero (que quedó sin cuenta) entra en ella
+    db.query(Cuenta).filter_by(alias="depto").one().numero = "Perez Juan"
+    db.commit()
+    res = correo.leer_casilla(db, s, cfg, date(2026, 12, 15), buscar=lambda c, d, ya: iter([m] if m.message_id not in ya else []))
+    assert res["facturas"] == 1
+    assert db.query(Factura).filter(Factura.id != f.id).one().cuenta.alias == "depto"
+
+
+def test_factura_reenviada_a_la_direccion_de_comprobantes(entorno):
+    s, _, db, cfg = entorno
+    m = correo.extraer(mensaje("ana@example.com", "Fw: EPEC - Factura Digital", EPEC_FACTURA_DIGITAL_FW,
+                               para=cfg.direccion_comprobantes))
+    [r] = correo.procesar_mail(db, s, cfg, m)
+    assert r.resultado == "factura" and db.query(Factura).one().cuenta.alias == "depto"
