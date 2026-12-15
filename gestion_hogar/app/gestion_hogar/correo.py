@@ -142,8 +142,11 @@ def _digitos(s: str) -> str:
     return re.sub(r"\D", "", s or "").lstrip("0")
 
 
-def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura) -> tuple[Cuenta | None, str]:
-    """La cuenta de la lectura entre las del usuario, o None con el motivo."""
+def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura, pista: str = "") -> tuple[Cuenta | None, str]:
+    """La cuenta de la lectura entre las del usuario, o None con el motivo.
+
+    `pista`: lo que escribió el usuario (asunto o texto de un reenvío). Si el mail no trae un número que la identifique,
+    sirve para elegir entre varias cuentas del mismo proveedor por su alias o su propiedad ("EPEC casa mami")."""
     claves = lm.CLAVES_CUENTA[lectura.proveedor]
     tipos = lm.TIPOS_CUENTA.get(lectura.proveedor, set())
     candidatas = [c for c in cuentas if c.activa and (c.tipo in tipos
@@ -167,10 +170,15 @@ def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura) -> tuple[Cuenta | 
     libres = [c for c in candidatas if not c.numero]
     if len(candidatas) == 1 and libres:
         return libres[0], ""
+    texto_pista = cp._norm(pista)
+    por_pista = [c for c in candidatas if texto_pista and cp._por_lugar(c, texto_pista)]
+    if len(por_pista) == 1:
+        return por_pista[0], ""
     ref = ", ".join(lectura.identificadores) or "sin número en el mail"
     if not candidatas:
         return None, f"No hay una cuenta de {lectura.proveedor} ({ref})."
-    return None, f"No sé a cuál cuenta de {lectura.proveedor} va. Cargá en la cuenta el número o alias: {ref}."
+    return None, (f"No sé a cuál cuenta de {lectura.proveedor} va. Cargá en la cuenta el número o alias: {ref}, "
+                  "o reenviá el mail con el alias o la propiedad en el asunto.")
 
 
 # ---------- carga ----------
@@ -186,9 +194,14 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
     """Carga lo que traiga el mail. Devuelve un registro por lectura (o uno solo si no hay nada para cargar)."""
     base = dict(usuario_id=cfg.usuario_id, message_id=mail.message_id, remitente=mail.remitente[:200],
                 asunto=mail.asunto[:300], fecha=mail.fecha.astimezone(UTC).replace(tzinfo=None) if mail.fecha else None)
-    if cfg.direccion_comprobantes and cfg.direccion_comprobantes in mail.destinatarios:
-        return [_comprobante_de_mail(db, settings, cfg, mail, base)]
     prov, lecturas = lm.leer(mail.remitente, mail.asunto, mail.texto, mail.pdf_texto, cfg.cedulones)
+    if cfg.direccion_comprobantes and cfg.direccion_comprobantes in mail.destinatarios and not lecturas:
+        # A la dirección de comprobantes: es un comprobante, salvo que sea una factura reenviada que se pudo leer
+        return [_comprobante_de_mail(db, settings, cfg, mail, base)]
+    if prov is None:
+        return [MailLeido(**base, resultado="ignorado", detalle="No es de un remitente conocido (ni un reenvío de uno).")]
+    reenvio = lm.reenvio(mail.texto) if lm.proveedor_de(mail.remitente, cfg.cedulones) is None else None
+    pista = f"{mail.asunto} {reenvio[1] if reenvio else ''}"
     if prov == "naranja":
         destino = cfg.destinatario_naranja.strip().lower()
         if not destino or destino not in mail.destinatarios:
@@ -204,7 +217,7 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
     cuentas = list(db.scalars(cuentas_visibles(cfg.usuario_id)))
     registros = []
     for lec in lecturas:
-        cuenta, motivo = elegir_cuenta(cuentas, lec)
+        cuenta, motivo = elegir_cuenta(cuentas, lec, pista)
         if cuenta is None:
             registros.append(MailLeido(**base, resultado="sin_cuenta", detalle=motivo))
             continue
@@ -416,6 +429,11 @@ def buscar_mails(cfg: CorreoConfig, desde: date, ya_leidos: set[str]) -> Iterato
         uids: set[bytes] = set()
         for patron in [*lm.REMITENTES, *cfg.cedulones]:
             typ, data = imap.uid("SEARCH", None, "SINCE", _fecha_imap(desde), "FROM", f'"{patron}"')
+            if typ == "OK" and data and data[0]:
+                uids.update(data[0].split())
+            # Reenviados a mano (desde otra casilla): el remitente original queda en el cuerpo
+            typ, data = imap.uid("SEARCH", None, "SINCE", _fecha_imap(desde), "OR", "SUBJECT", '"FW"',
+                                 "OR", "SUBJECT", '"RV:"', "SUBJECT", '"Reenv"', "BODY", f'"{patron}"')
             if typ == "OK" and data and data[0]:
                 uids.update(data[0].split())
         if cfg.direccion_comprobantes:

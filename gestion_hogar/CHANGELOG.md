@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.12.0 — 2026-12-15
+- **Facturas reenviadas:** una factura que llega a otra casilla y se reenvía a la que lee la app ahora se reconoce
+  por el remitente original que queda en el reenvío ("De: EPEC - Factura Digital <avisos@oficinaepec.com.ar>",
+  Outlook y Gmail). Antes se buscaban solo los mails *de* los remitentes conocidos, así que el reenvío ni se leía.
+  Se buscan también los mails con "FW", "RV:" o "Reenv" en el asunto que nombran a un remitente conocido.
+- **EPEC "Factura Digital":** lee el formato nuevo (titular y tabla Documento / Vencimiento / Saldo, año en dos
+  dígitos y montos como "$ 17663,4"). No trae contrato: la cuenta se reconoce por el titular cargado en "Número",
+  o por el alias o la propiedad escritos en el asunto o arriba del reenvío ("Fw: EPEC mami").
+- Si hay varias cuentas del mismo proveedor y el mail no trae número, el alias o la propiedad en el asunto también
+  sirven para elegir la cuenta (como en los comprobantes).
+- Una factura reenviada a la dirección de comprobantes (+hogar) se carga como factura, no como comprobante.
+
 ## 0.11.0 — 2026-12-04
 - **Comprobantes de Mercado Pago / Mercado Libre reconocidos solos.** Antes ninguno se asignaba:
   - El monto no se leía: el PDF trae los centavos pegados ("$ 10.16000" = $ 10.160,00), la imagen lo muestra sin

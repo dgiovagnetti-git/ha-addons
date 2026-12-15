@@ -51,7 +51,7 @@ Una vez por día (a la hora de las tareas) y con el botón "Leer ahora", la app 
 | Remitente | Qué carga |
 |---|---|
 | Ecogas (`factura_digital@ecogas.com.ar`) | total y vencimiento; la cuenta se reconoce por el n.º de cuenta |
-| EPEC (`avisos@oficinaepec.com.ar`) | aviso de vencimiento (saldo y vencimiento) y aviso de pago, que se anota en la factura pendiente del mismo monto; la cuenta se reconoce por el contrato o el alias |
+| EPEC (`avisos@oficinaepec.com.ar`) | aviso de vencimiento (saldo y vencimiento) y aviso de pago, que se anota en la factura pendiente del mismo monto; la cuenta se reconoce por el contrato o el alias. También la "Factura Digital" (documento, vencimiento y saldo), que no trae contrato: la cuenta se reconoce por el titular cargado en "Número" o por el alias/propiedad en el asunto |
 | ConsorcioAbierto | 1.º y 2.º vencimiento con sus montos y el link al cupón; la cuenta se reconoce por la unidad o el consorcio |
 | Cedulón de expensas en PDF (los remitentes los cargás vos en "Correo") | lee el cedulón adjunto (1.º y 2.º vencimiento) y lo guarda con la factura; la cuenta se reconoce por la cuenta corriente |
 | Galicia, BBVA, Naranja X | resumen de tarjeta (vencimiento, total, saldo en dólares, pago mínimo) |
@@ -59,6 +59,11 @@ Una vez por día (a la hora de las tareas) y con el botón "Leer ahora", la app 
 Para que encuentre la cuenta, el proveedor o el alias de la cuenta tiene que decir "Ecogas", "EPEC", "expensas" o
 "consorcio", "Galicia", "BBVA" o "Naranja". Si hay más de una cuenta del mismo proveedor, cargá en "Número" el dato
 que trae el mail. Los mails que no encuentran cuenta quedan como "sin cuenta" y se reintentan en cada lectura.
+
+**Reenviados:** si una factura te llega a otra casilla (por ejemplo, Hotmail), reenviala a la casilla que lee la app.
+Se reconoce por el remitente original que queda en el reenvío ("De: EPEC … <avisos@oficinaepec.com.ar>"). Si hay
+varias cuentas de ese proveedor y el mail no trae el número, escribí el alias o la propiedad en el asunto o arriba
+del reenvío ("Fw: EPEC mami"). Reenviada a la dirección de comprobantes (+hogar) también se carga como factura.
 
 Naranja X: si a tu casilla llegan resúmenes de otra persona, poné la dirección a la que te llega el tuyo y la app lee
 solo esos. Vacío = no lee Naranja.
