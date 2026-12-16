@@ -159,7 +159,7 @@ def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura, pista: str = "") -
                     or (c.alias and _norm(c.alias) in ids))
 
     exactas = [c for c in candidatas if coincide(c)]
-    if not exactas and tipos:
+    if not exactas and (tipos or lectura.proveedor in lm.NUMERO_EN_CUALQUIER_CUENTA):
         # Una cuenta con el número o alias exacto que trae el mail (texto, no solo dígitos), aunque se llame distinto
         exactas = [c for c in cuentas if c.activa and c not in candidatas
                    and ((c.numero and _norm(c.numero) in ids) or (c.alias and _norm(c.alias) in ids))]
@@ -201,7 +201,9 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
     if prov is None:
         return [MailLeido(**base, resultado="ignorado", detalle="No es de un remitente conocido (ni un reenvío de uno).")]
     reenvio = lm.reenvio(mail.texto) if lm.proveedor_de(mail.remitente, cfg.cedulones) is None else None
-    pista = f"{mail.asunto} {reenvio[1] if reenvio else ''}"
+    # El remitente también: "rioceballos-noresponder@municipalidad.com.ar" dice de qué municipalidad es
+    origen = reenvio[0] if reenvio else mail.remitente
+    pista = f"{mail.asunto} {reenvio[1] if reenvio else ''} {origen.split('@')[0]}"
     if prov == "naranja":
         destino = cfg.destinatario_naranja.strip().lower()
         if not destino or destino not in mail.destinatarios:
@@ -234,20 +236,47 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
             registros.append(MailLeido(**base, resultado="repetido", factura_id=existente.id,
                                        detalle=f"Ya estaba cargada en {cuenta.nombre}."))
             continue
+        monto, notas = lec.monto, lec.notas
+        if monto is None:
+            monto, aviso = monto_estimado(db, cuenta)
+            notas = " · ".join(x for x in (notas, aviso) if x)
         f = Factura(
             cuenta_id=cuenta.id,
             periodo=lec.periodo or f"{lec.vencimiento.year:04d}-{lec.vencimiento.month:02d}",
-            vencimiento=lec.vencimiento, monto=lec.monto,
+            vencimiento=lec.vencimiento, monto=monto,
             vencimiento_2=lec.vencimiento_2, monto_2=lec.monto_2,
-            origen="mail", id_origen=clave, notas=lec.notas,
+            origen="mail", id_origen=clave, notas=notas,
             archivo=_guardar_pdf(settings, mail.pdf) if lec.usa_pdf and mail.pdf else "",
         )
         db.add(f)
         db.flush()
         registros.append(MailLeido(
             **base, resultado="factura", factura_id=f.id,
-            detalle=f"{cuenta.nombre}: {fmt_monto(lec.monto)}, vence {lec.vencimiento:%d/%m/%Y}."))
+            detalle=f"{cuenta.nombre}: {fmt_monto(monto)}{' (estimado)' if lec.monto is None else ''}, "
+                   f"vence {lec.vencimiento:%d/%m/%Y}."))
     return registros
+
+
+# Nota de las facturas cargadas sin importe (el mail de la municipalidad no lo trae). Mientras esté en las notas,
+# el primer pago o comprobante que se asigne a la factura fija el monto.
+MONTO_ESTIMADO = "Monto estimado: el mail no trae el importe"
+
+
+def monto_estimado(db: Session, cuenta: Cuenta) -> tuple[Decimal, str]:
+    """El monto de la cuota anterior de la cuenta (las tasas se repiten), o 0 si no hay ninguna."""
+    anterior = db.scalar(select(Factura).where(Factura.cuenta_id == cuenta.id, Factura.monto > 0)
+                         .order_by(Factura.vencimiento.desc()))
+    if anterior is None:
+        return Decimal(0), f"{MONTO_ESTIMADO}; completalo con la boleta."
+    return Decimal(anterior.monto), (f"{MONTO_ESTIMADO} (es el de la cuota {anterior.periodo}); "
+                                     "revisalo con la boleta.")
+
+
+def ajustar_monto_estimado(f: Factura, monto: Decimal) -> None:
+    """Al pagar una factura de monto estimado, el monto pagado pasa a ser el de la factura."""
+    if MONTO_ESTIMADO in (f.notas or ""):
+        f.monto = monto
+        f.notas = " · ".join(p for p in f.notas.split(" · ") if MONTO_ESTIMADO not in p)
 
 
 def _registrar_pago(db: Session, cfg: CorreoConfig, cuenta: Cuenta, lec: lm.Lectura, mail: Mail, base: dict):
@@ -334,6 +363,7 @@ def asignar_comprobante(db: Session, usuario_id: str, datos_cp: cp.DatosComproba
                 return f, f"{f.cuenta.nombre} ({f.periodo}) ya estaba pagada; quedó adjunto el comprobante."
             return f, f"{f.cuenta.nombre} ({f.periodo}) ya estaba pagada."
         factura, nueva = _factura_desde_comprobante(db, el.cuenta, datos_cp, el.monto, fecha_pago), True
+    ajustar_monto_estimado(factura, el.monto)
     factura.pagos.append(Pago(fecha=fecha_pago, monto=el.monto, comprobante=nombre, usuario_id=usuario_id,
                               medio=_medio(datos_cp)))
     db.flush()
@@ -652,6 +682,7 @@ def crear_router(*, settings, get_user, get_db, render, redirigir, hoy) -> APIRo
             if f is None:
                 raise HTTPException(404, "No existe esa factura o no la podés ver.")
             importe = _monto_form(monto) or f.monto_vigente(c.fecha or h)
+        ajustar_monto_estimado(f, importe)
         f.pagos.append(Pago(fecha=c.fecha or h, monto=importe, comprobante=c.archivo, usuario_id=user.id,
                             medio=_medio(datos)))
         db.delete(c)

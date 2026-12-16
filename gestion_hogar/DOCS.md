@@ -54,10 +54,11 @@ Una vez por día (a la hora de las tareas) y con el botón "Leer ahora", la app 
 | EPEC (`avisos@oficinaepec.com.ar`) | aviso de vencimiento (saldo y vencimiento) y aviso de pago, que se anota en la factura pendiente del mismo monto; la cuenta se reconoce por el contrato o el alias. También la "Factura Digital" (documento, vencimiento y saldo), que no trae contrato: la cuenta se reconoce por el titular cargado en "Número" o por el alias/propiedad en el asunto |
 | ConsorcioAbierto | 1.º y 2.º vencimiento con sus montos y el link al cupón; la cuenta se reconoce por la unidad o el consorcio |
 | Cedulón de expensas en PDF (los remitentes los cargás vos en "Correo") | lee el cedulón adjunto (1.º y 2.º vencimiento) y lo guarda con la factura; la cuenta se reconoce por la cuenta corriente |
+| Municipalidad con "Boleta Digital" (`…@municipalidad.com.ar`, por ejemplo Río Ceballos) | cuota, 1.º y 2.º vencimiento y n.º de boleta. **El mail no trae el importe**: la factura se carga con el monto de la cuota anterior de esa cuenta (o $ 0 si es la primera) y una nota que lo avisa; al registrar el pago, el monto pagado queda como monto de la factura. La cuenta se reconoce por el n.º de cuenta de la muni cargado en "Número", o por el nombre del lugar ("Ceballos") en el alias o la propiedad |
 | Galicia, BBVA, Naranja X | resumen de tarjeta (vencimiento, total, saldo en dólares, pago mínimo) |
 
 Para que encuentre la cuenta, el proveedor o el alias de la cuenta tiene que decir "Ecogas", "EPEC", "expensas" o
-"consorcio", "Galicia", "BBVA" o "Naranja". Si hay más de una cuenta del mismo proveedor, cargá en "Número" el dato
+"consorcio", "Muni" o "Tasa", "Galicia", "BBVA" o "Naranja". Si hay más de una cuenta del mismo proveedor, cargá en "Número" el dato
 que trae el mail. Los mails que no encuentran cuenta quedan como "sin cuenta" y se reintentan en cada lectura.
 
 **Reenviados:** si una factura te llega a otra casilla (por ejemplo, Hotmail), reenviala a la casilla que lee la app.
