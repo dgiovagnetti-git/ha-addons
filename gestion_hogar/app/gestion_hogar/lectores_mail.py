@@ -20,6 +20,10 @@ Formatos vistos (2026-11):
 - Cedulón de expensas en PDF adjunto (remitentes que configura cada usuario): "Período: MM / AAAA",
   "Cta. Cte. Nº 1234 / 5", "Primer Vencimiento: DD/MM/AAAA Segundo Vencimiento: DD/MM/AAAA",
   "Importe: $ 1.234,00 Importe: $ 1.300,00".
+- Municipalidades con "Boleta Digital" (rioceballos-noresponder@municipalidad.com.ar, 2026-12): asunto
+  "CUOTA 12, TASA POR SERVICIO A LA PROPIEDAD"; cuerpo HTML con la tabla "Boletas Corrientes": Tipo de Cuenta | Cuenta |
+  Año | Periodo | Descripción | Boleta | 1° Vencimiento | 2° Vencimiento | 3° Vencimiento. **No trae el importe** (está
+  en la boleta, detrás de un link): el monto lo completa quien carga la factura (ver correo.procesar_mail).
 - Tarjetas: ver tarjetas.py.
 """
 from __future__ import annotations
@@ -40,9 +44,9 @@ MESES = {
 
 @dataclass
 class Lectura:
-    proveedor: str  # ecogas | epec | consorcioabierto | cedulon | galicia | bbva | naranja
+    proveedor: str  # ecogas | epec | consorcioabierto | cedulon | municipalidad | galicia | bbva | naranja
     tipo: str  # factura | pago
-    monto: Decimal
+    monto: Decimal | None  # None: el mail no trae el importe (boletas de la municipalidad)
     vencimiento: date | None = None
     periodo: str | None = None  # AAAA-MM
     vencimiento_2: date | None = None
@@ -189,6 +193,38 @@ def leer_cedulon(asunto: str, texto: str, pdf: str | None = None) -> list[Lectur
     )]
 
 
+_MUNI_FILA = re.compile(
+    r"([^|\n]*?)\s*\|\s*(\d+)\s*\|\s*(\d{4})\s*\|\s*(\d{1,3})\s*\|([^|]{0,120})\|\s*(\d+)\s*\|"
+    r"\s*(\d{2}/\d{2}/\d{4})\s*\|\s*(\d{2}/\d{2}/\d{4})?\s*\|?")
+
+
+def _sin_html(texto: str) -> str:
+    """Algunos mails traen la tabla en HTML crudo dentro de la parte de texto plano."""
+    if "<td" not in texto.lower():
+        return texto
+    import html
+    t = re.sub(r"(?i)</t[dh]\s*>", " | ", texto)
+    t = re.sub(r"(?i)</tr\s*>", "\n", t)
+    t = re.sub(r"<[^>]+>", " ", t)
+    return html.unescape(t).replace("\xa0", " ")
+
+
+def leer_municipalidad(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+    """Boleta Digital de la municipalidad: una lectura por fila de la tabla, sin monto."""
+    res = []
+    for m in _MUNI_FILA.finditer(_sin_html(texto)):
+        tipo_cta, cuenta, anio, per, desc, boleta, v1, v2 = (g.strip() if g else g for g in m.groups())
+        concepto = " ".join(tipo_cta.split())
+        notas = " · ".join(x for x in (concepto, " ".join(desc.split()), f"Boleta {boleta}") if x)
+        res.append(Lectura(
+            "municipalidad", "factura", None, fecha(v1),
+            periodo=f"{int(anio):04d}-{int(per):02d}" if 1 <= int(per) <= 12 else None,
+            vencimiento_2=fecha(v2) if v2 else None,
+            identificadores=[cuenta], notas=notas,
+        ))
+    return res
+
+
 def leer_tarjeta(emisor: str):
     def lector(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
         r = tj.leer(texto, asunto=asunto, emisor=emisor)
@@ -208,6 +244,7 @@ LECTORES = {
     "epec": leer_epec,
     "consorcioabierto": leer_consorcioabierto,
     "cedulon": leer_cedulon,
+    "municipalidad": leer_municipalidad,
     "galicia": leer_tarjeta("galicia"),
     "bbva": leer_tarjeta("bbva"),
     "naranja": leer_tarjeta("naranja"),
@@ -218,6 +255,7 @@ REMITENTES = {
     "ecogas.com.ar": "ecogas",
     "oficinaepec.com.ar": "epec",
     "consorcioabierto.com": "consorcioabierto",
+    "municipalidad.com.ar": "municipalidad",  # plataforma "Boleta Digital" (Río Ceballos y otras)
     **tj.REMITENTES,
 }
 
@@ -227,6 +265,7 @@ CLAVES_CUENTA = {
     "epec": ["epec", "luz"],
     "consorcioabierto": ["consorcio", "expensa"],
     "cedulon": ["expensa", "cedulon", "cedulón"],
+    "municipalidad": ["muni", "tasa"],
     "galicia": ["galicia"],
     "bbva": ["bbva"],
     "naranja": ["naranja"],
@@ -238,6 +277,10 @@ TIPOS_CUENTA = {
     "consorcioabierto": {"expensas"},
     "cedulon": {"expensas"},
 }
+
+# Proveedores cuya cuenta se reconoce por el número exacto aunque su nombre no tenga ninguna de las palabras de arriba
+# (la tasa municipal del terreno cargada como "Lote Río Ceballos", con el n.º de cuenta de la muni).
+NUMERO_EN_CUALQUIER_CUENTA = {"municipalidad"}
 
 
 def proveedor_de(remitente: str, cedulones: list[str] | tuple = ()) -> str | None:

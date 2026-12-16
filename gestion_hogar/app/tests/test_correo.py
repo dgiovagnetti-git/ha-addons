@@ -675,3 +675,82 @@ def test_factura_reenviada_a_la_direccion_de_comprobantes(entorno):
                                para=cfg.direccion_comprobantes))
     [r] = correo.procesar_mail(db, s, cfg, m)
     assert r.resultado == "factura" and db.query(Factura).one().cuenta.alias == "depto"
+
+
+# Boleta Digital de la Municipalidad de Río Ceballos (2026-12): tabla sin importe. Números inventados.
+MUNI_BOLETA = """<p>Sr. Contribuyente, <em><strong>Ud, puede abonar este cedulones en los siguientes canales de pago:
+Rapipago, Pago Facil</strong></em></p>
+<p>Para acceder a sus boletas haga clic <a href="https://example.com/x">aqu&iacute;&nbsp; </a></p>
+<p>Detalle de boletas disponibles: Sr. contribuyente ud puede abonar el presente cedulon</p>
+<p><table class="centered-table">
+    <tr><td colspan="9" style="text-align: center">Boletas Corrientes</td></tr>
+    <tr><td>Tipo de Cuenta</td><td>Cuenta</td><td>Año</td><td>Periodo</td><td>Descripción</td><td>Boleta</td>
+        <td>1° Vencimiento</td><td>2° Vencimiento</td><td>3° Vencimiento</td></tr>
+<tr >
+    <td style="text-align: left">Tasa por Servicio a la Propiedad</td>
+    <td style="text-align: left">54321</td>
+    <td style="text-align: center">2026</td>
+    <td style="text-align: center">012</td>
+    <td style="text-align: left"></td>
+    <td style="text-align: center">0100000001</td>
+    <td style="text-align: center">12/01/2027</td>
+    <td style="text-align: center">20/01/2027</td>
+    <td style="text-align: center"></td>
+</tr>
+</table></p>
+<p>Para solicitar la baja del servicio de Direcci&oacute;n Fiscal Electr&oacute;nica - Boleta Digital</p>"""
+MUNI_REMITENTE = "Municipalidad de Rio Ceballos <rioceballos-noresponder@municipalidad.com.ar>"
+
+
+def test_municipalidad_boleta_digital():
+    m = correo.extraer(mensaje(MUNI_REMITENTE, "CUOTA 12, TASA POR SERVICIO A LA PROPIEDAD", MUNI_BOLETA))
+    prov, [lec] = lm.leer(m.remitente, m.asunto, m.texto)
+    assert prov == "municipalidad" and lec.tipo == "factura" and lec.monto is None
+    assert (lec.vencimiento, lec.vencimiento_2, lec.periodo) == (date(2027, 1, 12), date(2027, 1, 20), "2026-12")
+    assert lec.identificadores == ["54321"]
+    assert lec.notas == "Tasa por Servicio a la Propiedad · Boleta 0100000001"
+    # La misma tabla en HTML crudo dentro del texto plano (así la muestra Gmail)
+    _, [lec2] = lm.leer(m.remitente, m.asunto, MUNI_BOLETA)
+    assert lec2.vencimiento == lec.vencimiento and lec2.identificadores == ["54321"]
+    # El mail de adhesión (sin vencimientos) no carga nada
+    adh = "<table><tr><td>Tipo de Cuenta</td><td>Cuenta</td><td>Tipo Doc</td><td>Documento</td></tr>" \
+          "<tr><td>Tasa por Servicio a la Propiedad</td><td>54321</td><td>DNI</td><td>20000000</td></tr></table>"
+    assert lm.leer(m.remitente, "Adhesión a Boleta Digital", correo.html_a_texto(adh)) == ("municipalidad", [])
+
+
+def test_municipalidad_carga_con_monto_estimado_y_lo_corrige_al_pagar(entorno):
+    s, client, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    muni_cba = Cuenta(proveedor="Municipalidad de Córdoba", numero="9999", reparto_id=rep)
+    # Cargada sin el n.º de cuenta de la muni: se reconoce por el nombre del lugar en el remitente
+    lote = Cuenta(proveedor="Muni", alias="Lote Río Ceballos", tipo="impuesto", reparto_id=rep)
+    db.add_all([muni_cba, lote])
+    db.commit()
+    m = correo.extraer(mensaje(MUNI_REMITENTE, "CUOTA 12, TASA POR SERVICIO A LA PROPIEDAD", MUNI_BOLETA))
+    res = correo.leer_casilla(db, s, cfg, date(2026, 12, 16), buscar=lambda c, d, ya: iter([m]))
+    assert res["facturas"] == 1
+    f = db.query(Factura).one()
+    assert f.cuenta_id == lote.id and f.monto == Decimal(0) and f.vencimiento == date(2027, 1, 12)
+    assert f.monto_2 is None and f.vencimiento_2 == date(2027, 1, 20)
+    assert correo.MONTO_ESTIMADO in f.notas and "Boleta 0100000001" in f.notas
+    # Al pagarla, el monto pagado pasa a ser el de la factura y se saca el aviso
+    r = client.post(f"/facturas/{f.id}/pagar", data={"fecha": "2027-01-10", "monto": "15.000,00", "medio": ""},
+                    headers=ANA)
+    assert r.status_code in (302, 303)
+    db.expire_all()
+    f = db.get(Factura, f.id)
+    assert f.monto == Decimal("15000.00") and f.pagada and correo.MONTO_ESTIMADO not in f.notas
+    assert "Boleta 0100000001" in f.notas
+
+    # La cuota siguiente toma el monto de la anterior; con el n.º de cuenta cargado entra aunque la cuenta se llame
+    # distinto ("Lote Río Ceballos" sin "muni")
+    lote.proveedor, lote.alias, lote.numero = "Lote", "Río Ceballos", "54321"
+    db.commit()
+    sig = MUNI_BOLETA.replace(">012<", ">001<").replace(">2026<", ">2027<").replace("12/01/2027", "10/02/2027") \
+        .replace("20/01/2027", "20/02/2027")
+    m2 = correo.extraer(mensaje(MUNI_REMITENTE, "CUOTA 1, TASA POR SERVICIO A LA PROPIEDAD", sig, mid="<muni2@x>"))
+    res = correo.leer_casilla(db, s, cfg, date(2027, 1, 16), buscar=lambda c, d, ya: iter([m2]))
+    assert res["facturas"] == 1
+    f2 = db.query(Factura).filter(Factura.id != f.id).one()
+    assert f2.cuenta_id == lote.id and f2.monto == Decimal("15000.00") and f2.periodo == "2027-01"
+    assert "cuota 2026-12" in f2.notas

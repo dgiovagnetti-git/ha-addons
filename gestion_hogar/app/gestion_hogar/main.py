@@ -22,7 +22,7 @@ from .alquiler import proyectar
 from .config import Settings, load_settings
 from .indices import cargar_serie, sumar_meses
 from .alertas import aumento, faltantes
-from .correo import crear_router as crear_router_correo
+from .correo import ajustar_monto_estimado, crear_router as crear_router_correo
 from .exportar import crear_router as crear_router_exportar
 from .ha import armar_ics, datos_calendario, estado_mes, sensores, token_de, url_calendario
 from .mes import crear_router as crear_router_mes
@@ -290,6 +290,7 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
         p = Pago(fecha=date.fromisoformat(fecha), monto=a_decimal(monto), medio=medio, usuario_id=user.id)
         if comprobante is not None and comprobante.filename:
             p.comprobante = guardar_archivo(comprobante)
+        ajustar_monto_estimado(f, p.monto)
         f.pagos.append(p)
         db.commit()
         return redirigir(request, f"/facturas/{fid}")

@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.13.0 — 2026-12-16
+- **Municipalidad de Río Ceballos ("Boleta Digital"):** se leen los mails de `…@municipalidad.com.ar` ("CUOTA 12,
+  TASA POR SERVICIO A LA PROPIEDAD"). Antes ni se buscaban: el remitente no era conocido. De la tabla "Boletas
+  Corrientes" se toman la cuota, el 1.º y 2.º vencimiento y el n.º de boleta.
+- Ese mail **no trae el importe** (está en la boleta, detrás de un link). La factura se carga con el monto de la cuota
+  anterior de la cuenta, o $ 0 si no hay ninguna, con la nota "Monto estimado". El primer pago que se registre
+  (a mano, por comprobante o desde "Para asignar") fija el monto de la factura y saca la nota.
+- La cuenta se reconoce por el n.º de cuenta de la muni cargado en "Número" (aunque la cuenta no se llame "Muni"), o
+  por el lugar del remitente ("rioceballos-…") que coincida con el alias o la propiedad.
+
 ## 0.12.0 — 2026-12-15
 - **Facturas reenviadas:** una factura que llega a otra casilla y se reenvía a la que lee la app ahora se reconoce
   por el remitente original que queda en el reenvío ("De: EPEC - Factura Digital <avisos@oficinaepec.com.ar>",
