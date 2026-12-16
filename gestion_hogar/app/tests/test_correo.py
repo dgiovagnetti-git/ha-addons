@@ -754,3 +754,19 @@ def test_municipalidad_carga_con_monto_estimado_y_lo_corrige_al_pagar(entorno):
     f2 = db.query(Factura).filter(Factura.id != f.id).one()
     assert f2.cuenta_id == lote.id and f2.monto == Decimal("15000.00") and f2.periodo == "2027-01"
     assert "cuota 2026-12" in f2.notas
+
+
+def test_factura_de_la_muni_se_ve(entorno):
+    """La boleta trae 2.º vencimiento pero no su monto: la página de la factura no tiene que fallar."""
+    s, client, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    db.add(Cuenta(proveedor="Muni", alias="Lote Río Ceballos", reparto_id=rep))
+    db.commit()
+    m = correo.extraer(mensaje(MUNI_REMITENTE, "CUOTA 12, TASA POR SERVICIO A LA PROPIEDAD", MUNI_BOLETA))
+    correo.leer_casilla(db, s, cfg, date(2026, 12, 16), buscar=lambda c, d, ya: iter([m]))
+    f = db.query(Factura).one()
+    assert f.vencimiento_2 is not None and f.monto_2 is None
+    r = client.get(f"/facturas/{f.id}", headers=ANA)
+    assert r.status_code == 200 and "sin monto" in r.text
+    for url in ("/", "/vencimientos", "/mes", f"/cuentas/{f.cuenta_id}"):
+        assert client.get(url, headers=ANA).status_code == 200, url

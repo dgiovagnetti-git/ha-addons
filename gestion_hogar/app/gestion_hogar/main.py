@@ -88,7 +88,7 @@ def crear_app(settings: Settings | None = None, iniciar_tareas: bool = True) -> 
     app = FastAPI(title="Gestión del Hogar", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
     templates = Jinja2Templates(directory=AQUI / "templates")
-    templates.env.filters["monto"] = fmt_monto
+    templates.env.filters["monto"] = lambda x: "—" if x is None else fmt_monto(x)
     templates.env.filters["pct"] = lambda v, signo=False: (f"{v:+.1f}" if signo else f"{v:.1f}").replace(".", ",") + " %"
     templates.env.filters["fecha"] = lambda d: d.strftime("%d/%m/%Y") if d else ""
 

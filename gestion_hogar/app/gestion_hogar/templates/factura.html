@@ -8,7 +8,7 @@
   <div class="tarjeta"><div class="lbl">Vence</div><div class="num">{{ factura.vencimiento|fecha }}</div></div>
   <div class="tarjeta"><div class="lbl">Monto</div><div class="num">{{ factura.monto|monto }}</div></div>
   {% if factura.vencimiento_2 %}
-  <div class="tarjeta"><div class="lbl">2.º vencimiento {{ factura.vencimiento_2|fecha }}</div><div class="num">{{ factura.monto_2|monto }}</div></div>
+  <div class="tarjeta"><div class="lbl">2.º vencimiento {{ factura.vencimiento_2|fecha }}</div><div class="num">{{ factura.monto_2|monto if factura.monto_2 is not none else "sin monto" }}</div></div>
   {% endif %}
   <div class="tarjeta"><div class="lbl">Mi parte ({{ factura.cuenta.reparto.nombre }})</div>
     <div class="num">{{ (factura.monto_vigente(hoy) * factura.cuenta.reparto.porcentaje_de(user.id) / 100)|monto }}</div></div>

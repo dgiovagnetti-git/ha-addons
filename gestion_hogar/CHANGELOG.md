@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.13.1 — 2026-12-16
+- Arregla "Internal Server Error" al abrir una factura con 2.º vencimiento y sin monto para ese vencimiento (la
+  boleta de la Municipalidad de Río Ceballos no trae importes). Ahora muestra "sin monto".
+
 ## 0.13.0 — 2026-12-16
 - **Municipalidad de Río Ceballos ("Boleta Digital"):** se leen los mails de `…@municipalidad.com.ar` ("CUOTA 12,
   TASA POR SERVICIO A LA PROPIEDAD"). Antes ni se buscaban: el remitente no era conocido. De la tabla "Boletas
