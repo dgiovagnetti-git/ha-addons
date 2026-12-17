@@ -75,7 +75,8 @@ del add-on (en `/data`, que entra en los backups de Home Assistant) y no se mues
 ## Comprobantes de pago
 
 Después de pagar con Mercado Pago (o el homebanking), tocá **Compartir → Gmail** en el comprobante y mandalo a tu
-dirección con **+hogar** antes de la arroba (si tu casilla es `nombre@gmail.com`, a `nombre+hogar@gmail.com`). Gmail lo
+dirección con **+hogar** antes de la arroba (si tu casilla es `nombre@gmail.com`, a `nombre+hogar@gmail.com`).
+Si te lo mandás desde tu propia casilla, sirve cualquier dirección tuya con + (por ejemplo `nombre+home@gmail.com`). Gmail lo
 entrega en tu casilla de siempre. En la próxima lectura, la app:
 
 1. Lee el comprobante: el texto del mail, el PDF o, si es una imagen, con OCR.
