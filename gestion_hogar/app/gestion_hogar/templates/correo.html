@@ -3,7 +3,7 @@
 {% block contenido %}
 <h1>Facturas por mail</h1>
 <p class="muted">La app revisa tu casilla una vez por día (y cuando tocás "Leer ahora"), busca los mails de
-Ecogas, EPEC, ConsorcioAbierto, los cedulones de expensas en PDF que indiques y los resúmenes de Galicia, BBVA y Naranja X, y carga
+Ecogas, EPEC, Aguas Cordobesas, ConsorcioAbierto, los cedulones de expensas en PDF que indiques y los resúmenes de Galicia, BBVA y Naranja X, y carga
 cada factura en tu cuenta que corresponde. También lee esas facturas si te las reenviás desde otra casilla. Solo lee: no marca nada como leído ni borra mails.</p>
 
 {% if error %}<div class="aviso"><span class="estado vencida">error</span> {{ error }}</div>{% endif %}
@@ -101,9 +101,9 @@ quieras. Queda guardada solo en la Raspberry, dentro de los datos del add-on.</p
 </div>
 
 <h2>Cómo encuentra la cuenta</h2>
-<p class="muted">Busca entre tus cuentas una cuyo proveedor o alias diga Ecogas, EPEC, expensas/consorcio, Galicia,
+<p class="muted">Busca entre tus cuentas una cuyo proveedor o alias diga Ecogas, EPEC, Aguas, expensas/consorcio, Galicia,
 BBVA o Naranja. Si tenés más de una del mismo proveedor, cargá en la cuenta el <strong>número</strong> que viene en el
-mail (n.º de cuenta de Ecogas, contrato de EPEC, unidad o cuenta corriente de las expensas) o el <strong>alias</strong>
+mail (n.º de cuenta de Ecogas, contrato de EPEC, unidad de facturación de Aguas, unidad o cuenta corriente de las expensas) o el <strong>alias</strong>
 de EPEC. Los mails que no encuentran cuenta aparecen abajo como "sin cuenta" y se vuelven a probar en cada lectura.</p>
 
 <h2>Últimos mails leídos</h2>

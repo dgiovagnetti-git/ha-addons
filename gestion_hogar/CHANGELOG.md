@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.14.0 — 2026-12-25
+- **Aguas Cordobesas ("Factura Digital"):** se leen los mails de `factura_digital@fd.aguascordobesas.com.ar`. Antes ni se
+  buscaban: el remitente no era conocido. Se cargan el total, el vencimiento, el período y el n.º de factura.
+- La cuenta se reconoce por la unidad de facturación cargada en "Número". Si no está cargada y hay más de una cuenta de
+  Aguas, se elige por el domicilio del servicio que trae el mail, si coincide con el alias o la propiedad.
+- El PDF está detrás de un link: no se guarda con la factura. Las novedades que manda Aguas desde otras direcciones no
+  se leen.
+
 ## 0.13.1 — 2026-12-16
 - Arregla "Internal Server Error" al abrir una factura con 2.º vencimiento y sin monto para ese vencimiento (la
   boleta de la Municipalidad de Río Ceballos no trae importes). Ahora muestra "sin monto".

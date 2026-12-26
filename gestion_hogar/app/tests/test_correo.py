@@ -507,13 +507,13 @@ def test_comprobante_rentas_por_monto_de_cuotas_anteriores(entorno, monkeypatch)
     b = Cuenta(proveedor="Rentas Córdoba", alias="depto", reparto_id=rep)
     db.add_all([a, b])
     db.commit()
-    hoy = date.today()
+    pago_previo = date(2026, 10, 5)  # fija: el comprobante de prueba es del 4/12/2026
     r = _subir(client, COMPROBANTE_PDF_MP, monkeypatch)
     assert "Para asignar" in r.text  # dos cuentas de Rentas y ningún dato para elegir
     # La cuota del mes anterior de "depto" fue del mismo monto: el reintento la reconoce
-    previa = Factura(cuenta_id=b.id, periodo="2026-10", vencimiento=hoy - timedelta(days=60),
+    previa = Factura(cuenta_id=b.id, periodo="2026-10", vencimiento=pago_previo,
                      monto=Decimal("10160.00"))
-    previa.pagos.append(Pago(fecha=hoy - timedelta(days=60), monto=Decimal("10160.00")))
+    previa.pagos.append(Pago(fecha=pago_previo, monto=Decimal("10160.00")))
     db.add(previa)
     db.commit()
     r = client.post("/correo/comprobantes/reintentar", headers=ANA)
@@ -770,3 +770,47 @@ def test_factura_de_la_muni_se_ve(entorno):
     assert r.status_code == 200 and "sin monto" in r.text
     for url in ("/", "/vencimientos", "/mes", f"/cuentas/{f.cuenta_id}"):
         assert client.get(url, headers=ANA).status_code == 200, url
+
+
+AGUAS = """<html><head><title>FD-MENSUAL-V1</title></head><body><table><tr><td></td></tr>
+<tr><td>Estimado Cliente, está disponible su factura digital perÍodo 12/2026</td></tr>
+<tr><td><table><tr><td><p>Unidad de Facturación</p></td></tr><tr><td></td></tr><tr><td><p>123456</p></td></tr></table></td>
+<td><table><tr><td><p>Cliente</p></td></tr><tr><td><p>PEREZ JUAN<br>CALLE FALSA, JOSE 123<br>CP 5000 CENTRO</p></td></tr>
+</table></td></tr>
+<tr><td></td><td>Período</td><td>12/2026</td></tr>
+<tr><td>Total a Pagar</td><td>$ 23456,78</td></tr>
+<tr><td>Vencimiento</td><td>13/01/2027</td></tr>
+<tr><td>Factura 0010-12345678</td></tr>
+<tr><td>Servicio de Agua No Medido</td><td>$ 20000,00</td></tr>
+<tr><td>TOTAL</td><td>$ 23456,78</td></tr></table></body></html>"""
+AGUAS_REMITENTE = "Aguas Cordobesas <factura_digital@fd.aguascordobesas.com.ar>"
+
+
+def test_aguas_cordobesas():
+    m = correo.extraer(mensaje(AGUAS_REMITENTE, "Factura Digital período 12/2026", AGUAS))
+    prov, [lec] = lm.leer(m.remitente, m.asunto, m.texto)
+    assert prov == "aguas" and lec.monto == Decimal("23456.78") and lec.vencimiento == date(2027, 1, 13)
+    assert lec.periodo == "2026-12" and lec.identificadores == ["123456"] and lec.notas == "Factura 0010-12345678"
+    assert lec.domicilio == "CALLE FALSA, JOSE 123 CP 5000 CENTRO"
+    # Las novedades y los avisos del mismo dominio no son facturas
+    assert lm.proveedor_de("rrii@aguascordobesas.com.ar") is None
+
+
+@pytest.mark.parametrize("numero, alias, resultado", [
+    ("123456", "Otra", "factura"),  # por la unidad de facturación
+    ("", "Calle Falsa", "factura"),  # sin número: por el domicilio
+    ("", "Otra", "sin_cuenta"),  # dos cuentas de Aguas y nada que las distinga
+])
+def test_aguas_elige_la_cuenta(entorno, numero, alias, resultado):
+    s, client, db, cfg = entorno
+    rep = db.query(Reparto).one().id
+    casa = Cuenta(proveedor="Aguas Cordobesas", alias=alias, numero=numero, reparto_id=rep)
+    db.add_all([casa, Cuenta(proveedor="Aguas Cordobesas", alias="9 de Julio", reparto_id=rep)])
+    db.commit()
+    m = correo.extraer(mensaje(AGUAS_REMITENTE, "Factura Digital período 12/2026", AGUAS))
+    correo.leer_casilla(db, s, cfg, date(2026, 12, 25), buscar=lambda c, d, ya: iter([m]))
+    assert db.query(MailLeido).one().resultado == resultado
+    if resultado == "factura":
+        f = db.query(Factura).one()
+        assert f.cuenta_id == casa.id and f.monto == Decimal("23456.78") and f.periodo == "2026-12"
+        assert client.get(f"/facturas/{f.id}", headers=ANA).status_code == 200

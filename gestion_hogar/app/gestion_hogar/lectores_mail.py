@@ -24,6 +24,10 @@ Formatos vistos (2026-11):
   "CUOTA 12, TASA POR SERVICIO A LA PROPIEDAD"; cuerpo HTML con la tabla "Boletas Corrientes": Tipo de Cuenta | Cuenta |
   Año | Periodo | Descripción | Boleta | 1° Vencimiento | 2° Vencimiento | 3° Vencimiento. **No trae el importe** (está
   en la boleta, detrás de un link): el monto lo completa quien carga la factura (ver correo.procesar_mail).
+- Aguas Cordobesas (factura_digital@fd.aguascordobesas.com.ar, 2026-12): asunto "Factura Digital período MM/AAAA";
+  cuerpo HTML con "Unidad de Facturación | 123456", "Cliente | TITULAR / CALLE 123 / CP 5009 BARRIO", "Período | 12/2026",
+  "Total a Pagar | $ 12345,67" (sin separador de miles), "Vencimiento | 13/01/2027", "Factura 0010-12345678". El PDF está
+  detrás de un link. Desde otras direcciones del mismo dominio mandan novedades y avisos: no se leen.
 - Tarjetas: ver tarjetas.py.
 """
 from __future__ import annotations
@@ -44,7 +48,7 @@ MESES = {
 
 @dataclass
 class Lectura:
-    proveedor: str  # ecogas | epec | consorcioabierto | cedulon | municipalidad | galicia | bbva | naranja
+    proveedor: str  # ecogas | epec | aguas | consorcioabierto | cedulon | municipalidad | galicia | bbva | naranja
     tipo: str  # factura | pago
     monto: Decimal | None  # None: el mail no trae el importe (boletas de la municipalidad)
     vencimiento: date | None = None
@@ -53,6 +57,8 @@ class Lectura:
     monto_2: Decimal | None = None
     # Lo que identifica la cuenta en el mail (n.º de cuenta, contrato, alias, unidad, consorcio)
     identificadores: list[str] = field(default_factory=list)
+    # Domicilio del servicio: sirve para elegir la cuenta por alias o propiedad si no está cargado el número
+    domicilio: str = ""
     notas: str = ""
     usa_pdf: bool = False  # el PDF adjunto es la factura y se guarda con ella
 
@@ -105,8 +111,8 @@ def leer_epec(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
     return res
 
 
-# Monto de la Factura Digital: "17663,4", "17.663,40", "17663"
-_EPEC_MONTO = r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?"
+# Monto de la Factura Digital (EPEC y Aguas Cordobesas): "17663,4", "17.663,40", "17663"
+_MONTO = r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?"
 
 
 def _leer_epec_factura_digital(texto: str) -> list[Lectura]:
@@ -116,7 +122,7 @@ def _leer_epec_factura_digital(texto: str) -> list[Lectura]:
     titular = re.search(r"Titular\s*:\s*([^|\n]+?)\s*(?:\||\n|Descargar)", texto[:cab.start()], re.I)
     ids = [" ".join(titular.group(1).split())] if titular else []
     fila = re.compile(
-        rf"(\d{{5,}})\s*\|?\s*(\d{{1,2}}/\d{{1,2}}/\d{{2}}(?:\d{{2}})?)\s*\|?\s*\$\s*({_EPEC_MONTO})(?![\d.,])")
+        rf"(\d{{5,}})\s*\|?\s*(\d{{1,2}}/\d{{1,2}}/\d{{2}}(?:\d{{2}})?)\s*\|?\s*\$\s*({_MONTO})(?![\d.,])")
     res = []
     for m in fila.finditer(texto, cab.end()):
         try:
@@ -126,6 +132,28 @@ def _leer_epec_factura_digital(texto: str) -> list[Lectura]:
         res.append(Lectura("epec", "factura", dec(m.group(3)), venc, identificadores=list(ids),
                            notas=f"Documento {m.group(1)}"))
     return res
+
+
+def leer_aguas(asunto: str, texto: str, pdf: str | None = None) -> list[Lectura]:
+    # Cada dato va en su celda, con celdas vacías en el medio: se juntan para leer "etiqueta valor"
+    plano = re.sub(r"[\s|*]+", " ", texto)
+    total = re.search(rf"Total a pagar:?\s*\$?\s*({_MONTO})(?![\d.,])", plano, re.I)
+    venc = re.search(r"Vencimiento:?\s*(\d{1,2}/\d{1,2}/\d{4})", plano, re.I)
+    if not total or not venc:
+        return []
+    unidad = re.search(r"Unidad de Facturaci[oó]n:?\s*(\d+)", plano, re.I)
+    per = re.search(r"Per[ií]odo:?\s*(\d{1,2})/(\d{4})", f"{plano} {asunto}", re.I)
+    factura = re.search(r"Factura\s*(\d{4}-\d{8})", plano, re.I)
+    # Debajo de "Cliente": el titular y, en los renglones siguientes, el domicilio
+    cliente = re.search(r"\bCliente\b[\s|*]*\n(.*?)Per[ií]odo", texto, re.I | re.S)
+    renglones = [r for r in (x.strip(" |*\t\r") for x in cliente.group(1).split("\n")) if r] if cliente else []
+    return [Lectura(
+        "aguas", "factura", dec(total.group(1)), fecha(venc.group(1)),
+        periodo=f"{int(per.group(2)):04d}-{int(per.group(1)):02d}" if per and 1 <= int(per.group(1)) <= 12 else None,
+        identificadores=[unidad.group(1)] if unidad else [],
+        domicilio=" ".join(renglones[1:]),
+        notas=f"Factura {factura.group(1)}" if factura else "",
+    )]
 
 
 def _venc_sin_anio(dia: int, mes: int, periodo: tuple[int, int]) -> date:
@@ -242,6 +270,7 @@ def leer_tarjeta(emisor: str):
 LECTORES = {
     "ecogas": leer_ecogas,
     "epec": leer_epec,
+    "aguas": leer_aguas,
     "consorcioabierto": leer_consorcioabierto,
     "cedulon": leer_cedulon,
     "municipalidad": leer_municipalidad,
@@ -254,6 +283,7 @@ LECTORES = {
 REMITENTES = {
     "ecogas.com.ar": "ecogas",
     "oficinaepec.com.ar": "epec",
+    "fd.aguascordobesas.com.ar": "aguas",  # solo facturas; las novedades salen de @aguascordobesas.com.ar
     "consorcioabierto.com": "consorcioabierto",
     "municipalidad.com.ar": "municipalidad",  # plataforma "Boleta Digital" (Río Ceballos y otras)
     **tj.REMITENTES,
@@ -263,6 +293,7 @@ REMITENTES = {
 CLAVES_CUENTA = {
     "ecogas": ["ecogas"],
     "epec": ["epec", "luz"],
+    "aguas": ["agua"],
     "consorcioabierto": ["consorcio", "expensa"],
     "cedulon": ["expensa", "cedulon", "cedulón"],
     "municipalidad": ["muni", "tasa"],
