@@ -770,3 +770,22 @@ def test_factura_de_la_muni_se_ve(entorno):
     assert r.status_code == 200 and "sin monto" in r.text
     for url in ("/", "/vencimientos", "/mes", f"/cuentas/{f.cuenta_id}"):
         assert client.get(url, headers=ANA).status_code == 200, url
+
+
+def test_comprobante_mandado_a_otra_direccion_con_mas(entorno, monkeypatch):
+    """Te mandás el comprobante a +home en vez de +hogar: también se toma como comprobante."""
+    s, _, db, cfg = entorno
+    from gestion_hogar import comprobantes as cp
+    monkeypatch.setattr(cp, "ocr", lambda datos, ext=".png": COMPROBANTE_OCR)
+    hoy = date.today()
+    f1 = _factura(db, "Ecogas", "12345.67", hoy, numero="11112222")
+    m = mensaje("Ana <ana@example.com>", "Ecogas casa", "", html=False, para="ana+home@example.com")
+    m.add_attachment(b"\x89PNG falso", maintype="image", subtype="png", filename="comprobante.png")
+    res = correo.leer_casilla(db, s, cfg, hoy, buscar=lambda *a: iter([correo.extraer(m)]))
+    assert res["pagos"] == 1
+    db.refresh(f1)
+    assert f1.pagada
+    # De otra persona a una dirección con + que no es +hogar: no es un comprobante
+    assert not cfg.es_comprobante("otro@example.com", ["ana+home@example.com"])
+    assert not cfg.es_comprobante("ana@example.com", ["otra+home@example.com"])
+    assert cfg.es_comprobante("otro@example.com", ["ana+hogar@example.com"])

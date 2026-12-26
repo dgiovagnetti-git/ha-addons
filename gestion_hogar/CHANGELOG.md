@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.13.2 — 2026-12-17
+- **Comprobantes mandados a otra dirección con +:** un comprobante que te mandás a vos mismo a una dirección con +
+  distinta de +hogar (por ejemplo +home) no se leía nunca: la app solo buscaba los mails a +hogar. Ahora también
+  toma como comprobante lo que te mandás desde tu propia casilla a cualquier dirección tuya con +. Lo que te manda
+  otra persona sigue teniendo que ir a +hogar.
+
 ## 0.13.1 — 2026-12-16
 - Arregla "Internal Server Error" al abrir una factura con 2.º vencimiento y sin monto para ese vencimiento (la
   boleta de la Municipalidad de Río Ceballos no trae importes). Ahora muestra "sin monto".

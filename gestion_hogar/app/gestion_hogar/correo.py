@@ -195,7 +195,7 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
     base = dict(usuario_id=cfg.usuario_id, message_id=mail.message_id, remitente=mail.remitente[:200],
                 asunto=mail.asunto[:300], fecha=mail.fecha.astimezone(UTC).replace(tzinfo=None) if mail.fecha else None)
     prov, lecturas = lm.leer(mail.remitente, mail.asunto, mail.texto, mail.pdf_texto, cfg.cedulones)
-    if cfg.direccion_comprobantes and cfg.direccion_comprobantes in mail.destinatarios and not lecturas:
+    if not lecturas and cfg.es_comprobante(mail.remitente, mail.destinatarios):
         # A la dirección de comprobantes: es un comprobante, salvo que sea una factura reenviada que se pudo leer
         return [_comprobante_de_mail(db, settings, cfg, mail, base)]
     if prov is None:
@@ -468,6 +468,12 @@ def buscar_mails(cfg: CorreoConfig, desde: date, ya_leidos: set[str]) -> Iterato
                 uids.update(data[0].split())
         if cfg.direccion_comprobantes:
             typ, data = imap.uid("SEARCH", None, "SINCE", _fecha_imap(desde), "TO", f'"{cfg.direccion_comprobantes}"')
+            if typ == "OK" and data and data[0]:
+                uids.update(data[0].split())
+        if cfg.direccion_propia:
+            # Comprobantes que te mandaste a otra dirección con + (por ejemplo +home): se filtran en procesar_mail
+            typ, data = imap.uid("SEARCH", None, "SINCE", _fecha_imap(desde), "FROM", f'"{cfg.direccion_propia}"',
+                                 "TO", '"+"')
             if typ == "OK" and data and data[0]:
                 uids.update(data[0].split())
         for uid in sorted(uids, key=int):

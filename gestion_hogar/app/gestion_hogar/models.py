@@ -235,6 +235,21 @@ class CorreoConfig(Base):
         return f"{local.split('+')[0]}+hogar@{dominio}" if local and dominio else ""
 
     @property
+    def direccion_propia(self) -> str:
+        local, _, dominio = (self.usuario or "").strip().lower().partition("@")
+        return f"{local.split('+')[0]}@{dominio}" if local and dominio else ""
+
+    def es_comprobante(self, remitente: str, destinatarios: list[str]) -> bool:
+        """Va a +hogar, o es un mail que te mandaste a vos mismo a otra dirección con + (por ejemplo +home)."""
+        if self.direccion_comprobantes and self.direccion_comprobantes in destinatarios:
+            return True
+        propia = self.direccion_propia
+        if not propia or remitente.lower() != propia:
+            return False
+        local, _, dominio = propia.partition("@")
+        return any(d.startswith(f"{local}+") and d.endswith(f"@{dominio}") for d in destinatarios)
+
+    @property
     def cedulones(self) -> list[str]:
         return [x.strip().lower() for x in (self.remitentes_cedulon or "").split(",") if x.strip()]
 
