@@ -145,7 +145,7 @@ def _digitos(s: str) -> str:
 def elegir_cuenta(cuentas: list[Cuenta], lectura: lm.Lectura, pista: str = "") -> tuple[Cuenta | None, str]:
     """La cuenta de la lectura entre las del usuario, o None con el motivo.
 
-    `pista`: lo que escribió el usuario (asunto o texto de un reenvío). Si el mail no trae un número que la identifique,
+    `pista`: lo que escribió el usuario (asunto o texto de un reenvío) y el domicilio del servicio, si el mail lo trae. Si el mail no trae un número que la identifique,
     sirve para elegir entre varias cuentas del mismo proveedor por su alias o su propiedad ("EPEC casa mami")."""
     claves = lm.CLAVES_CUENTA[lectura.proveedor]
     tipos = lm.TIPOS_CUENTA.get(lectura.proveedor, set())
@@ -219,7 +219,7 @@ def procesar_mail(db: Session, settings: Settings, cfg: CorreoConfig, mail: Mail
     cuentas = list(db.scalars(cuentas_visibles(cfg.usuario_id)))
     registros = []
     for lec in lecturas:
-        cuenta, motivo = elegir_cuenta(cuentas, lec, pista)
+        cuenta, motivo = elegir_cuenta(cuentas, lec, f"{pista} {lec.domicilio}")
         if cuenta is None:
             registros.append(MailLeido(**base, resultado="sin_cuenta", detalle=motivo))
             continue

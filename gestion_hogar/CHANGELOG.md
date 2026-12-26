@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.14.0 — 2026-12-25
+- **Aguas Cordobesas ("Factura Digital"):** se leen los mails de `factura_digital@fd.aguascordobesas.com.ar`. Antes ni se
+  buscaban: el remitente no era conocido. Se cargan el total, el vencimiento, el período y el n.º de factura.
+- La cuenta se reconoce por la unidad de facturación cargada en "Número". Si no está cargada y hay más de una cuenta de
+  Aguas, se elige por el domicilio del servicio que trae el mail, si coincide con el alias o la propiedad.
+- El PDF está detrás de un link: no se guarda con la factura. Las novedades que manda Aguas desde otras direcciones no
+  se leen.
+
 ## 0.13.2 — 2026-12-17
 - **Comprobantes mandados a otra dirección con +:** un comprobante que te mandás a vos mismo a una dirección con +
   distinta de +hogar (por ejemplo +home) no se leía nunca: la app solo buscaba los mails a +hogar. Ahora también
